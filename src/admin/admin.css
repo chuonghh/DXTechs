@@ -1,0 +1,73 @@
+/* Trang quản trị (Phase 4) — token lấy từ hệ màu trang chủ (style.css :root): nền ngà, navy, xanh #0062ff, cyan.
+   Mọi lớp nằm dưới .adm để không ảnh hưởng trang khác. */
+.adm {
+  --adm-canvas: #fbf9f5;
+  --adm-line: #ebe6dc;
+  --adm-ink: #0f224a;
+  --adm-ink-2: #2d4373;
+  --adm-ink-3: #5a6e8c;
+  --adm-navy: #0b1a38;
+  --adm-accent: #0062ff;
+  --adm-cyan: #00c2ff;
+  --adm-accent-wash: rgba(0, 98, 255, 0.07);
+  --adm-series-1: #0062ff;
+  --adm-grid: #eef0f4;
+  --adm-axis: #cfd6e2;
+  --adm-good: #13955a;
+  --adm-warning: #c98500;
+  --adm-warning-ink: #7a5200;
+  --adm-serious: #d96a00;
+  --adm-critical: #d8442f;
+  background: var(--adm-canvas);
+  color: var(--adm-ink);
+  font-family: var(--font-body);
+}
+.adm .mono { font-family: var(--font-mono); }
+.adm .strong { font-weight: 700; }
+.adm .eyebrow-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--adm-line); background: #fff; font: 700 11px var(--font-heading); letter-spacing: .08em; text-transform: uppercase; color: var(--adm-ink); }
+.adm .eyebrow-pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.adm .eyebrow-pill.on-dark { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .18); color: var(--adm-cyan); align-self: flex-start; }
+.adm .adm-card { background: #fff; border: 1px solid var(--adm-line); border-radius: 22px; padding: 20px; transition: opacity .2s; }
+.adm .adm-card.flush { padding: 0; overflow: hidden; }
+.adm .refetch { opacity: .6; }
+.adm .card-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 18px; min-height: 40px; }
+.adm .card-head h3 { margin: 0; font: 700 17px var(--font-heading); color: var(--adm-ink); }
+.adm .card-head p { margin: 4px 0 0; font-size: 13px; color: var(--adm-ink-3); }
+.adm .panel-intro { margin-bottom: 16px; }
+.adm .panel-intro h2 { margin: 0; font: 800 22px var(--font-heading); }
+.adm .panel-intro p { margin: 6px 0 0; color: var(--adm-ink-3); font-size: 14px; max-width: 720px; }
+.adm .rise { animation: adm-rise .5s cubic-bezier(.2, .8, .2, 1) both; animation-delay: var(--d, 0ms); }
+@keyframes adm-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+.adm .chip-btn, .adm .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--adm-line); background: #fff; color: var(--adm-ink-2); border-radius: 999px; padding: 7px 14px; font: 600 13px var(--font-body); cursor: pointer; transition: background .2s, color .2s, border-color .2s; }
+.adm .chip i { width: 8px; height: 8px; border-radius: 50%; }
+.adm .chip.on { background: var(--adm-navy); border-color: var(--adm-navy); color: #fff; }
+.adm .chip-btn:hover, .adm .chip:hover { border-color: var(--adm-ink-3); }
+.adm .chip-btn:disabled { opacity: .6; cursor: default; }
+.adm :is(.chip, .chip-btn, .btn-primary, .btn-outline, .btn-ghost, .clickable):focus-visible { outline: 2px solid var(--adm-accent); outline-offset: 2px; }
+.adm .btn-primary, .adm .btn-outline, .adm .btn-ghost { border-radius: 999px; padding: 10px 18px; font: 600 14px var(--font-body); cursor: pointer; border: 1px solid transparent; transition: transform .15s, background .2s, opacity .2s; }
+.adm .btn-primary { background: var(--adm-navy); color: #fff; }
+.adm .btn-primary:hover:not(:disabled) { transform: translateY(-1px); }
+.adm .btn-primary.danger { background: var(--adm-critical); }
+.adm .btn-outline { background: #fff; border-color: var(--adm-ink); color: var(--adm-ink); }
+.adm .btn-outline.danger { border-color: var(--adm-critical); color: var(--adm-critical); }
+.adm .btn-ghost { background: transparent; color: var(--adm-ink-2); }
+.adm :is(.btn-primary, .btn-outline):disabled { opacity: .45; cursor: default; transform: none; }
+.adm .search { display: flex; align-items: center; gap: 8px; min-width: min(100%, 320px); padding: 0 14px; border: 1px solid var(--adm-line); border-radius: 999px; background: #fff; color: var(--adm-ink-3); }
+.adm .search:focus-within { border-color: var(--adm-accent); }
+.adm .search input { flex: 1; border: 0; outline: 0; padding: 10px 0; font: 14px var(--font-body); background: transparent; color: var(--adm-ink); }
+.adm .adm-alert { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--adm-critical) 9%, #fff); color: #9e2a1a; font-size: 14px; }
+.adm .adm-ok { margin: 0; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--adm-good) 10%, #fff); color: #0d6a40; font-size: 14px; }
+
+.adm .table-scroll { overflow-x: auto; }
+.adm .adm-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.adm .adm-table th { text-align: left; font: 600 12px var(--font-body); color: var(--adm-ink-3); padding: 12px 16px; border-bottom: 1px solid var(--adm-line); white-space: nowrap; background: #fdfcf9; }
+.adm .adm-table td { padding: 12px 16px; border-bottom: 1px solid #f4f0e6; vertical-align: middle; color: var(--adm-ink); }
+.adm .adm-table.compact td, .adm .adm-table.compact th { padding: 8px 12px; }
+.adm .adm-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.adm .adm-table tr.clickable { cursor: pointer; transition: background .15s; }
+.adm .adm-table tr.clickable:hover { background: var(--adm-accent-wash); }
+.adm .cell-title { display: block; font-weight: 600; }
+.adm .cell-sub { display: block; font-size: 12px; color: var(--adm-ink-3); }
+.adm .empty-cell { text-align: center; color: var(--adm-ink-3); padding: 28px 16px; }
+@media (prefers-reduced-motion: reduce) { .adm .rise { animation: none; } }
