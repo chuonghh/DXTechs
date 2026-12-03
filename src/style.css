@@ -8182,7 +8182,8 @@ body {
 }
 
 /* --- 3. RESOURCE VIEW & SOLUTION VIEW 3D ENHANCEMENTS --- */
-.license-verifier-widget-3d {
+/* Kiểm tra giấy phép (CT-3e) — thay khung mô phỏng "License Key Verifier" cũ */
+.license-help-widget {
   margin: 32px 0 40px;
   padding: 32px;
   background: #fbf9f5;
@@ -8190,125 +8191,57 @@ body {
   border-radius: 20px;
   color: #0f224a;
   box-shadow: 0 12px 32px rgba(0, 85, 187, 0.06);
-  position: relative;
-  overflow: hidden;
 }
-.license-verifier-widget-3d::before {
-  content: "";
-  position: absolute;
-  top: -50px;
-  right: -50px;
-  width: 250px;
-  height: 250px;
-  background: radial-gradient(circle, rgba(0, 98, 255, 0.08) 0%, transparent 70%);
-  pointer-events: none;
-}
-.verifier-content .eyebrow {
+.license-help-widget .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: #0062ff;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.08em;
 }
-.verifier-content h2 {
+.license-help-widget h2 {
   font: 800 22px var(--heading);
   color: #0f224a;
   margin: 6px 0 8px;
 }
-.verifier-content p {
+.license-help-widget p {
   color: #5a6e8c;
   font-size: 14px;
-  margin: 0 0 20px;
+  margin: 0 0 18px;
   line-height: 1.5;
 }
-.verifier-form-row {
-  display: flex;
+.license-help-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 12px;
-  max-width: 720px;
-  flex-wrap: wrap;
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
 }
-.verifier-input {
-  flex: 1;
-  min-width: 260px;
-  padding: 12px 18px;
+.license-help-steps li {
+  display: grid;
+  gap: 4px;
+  padding: 12px 16px;
   border-radius: 12px;
-  border: 1.5px solid #d6e2f2;
   background: #ffffff;
-  color: #0f224a;
-  font-size: 14px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  outline: none;
-  transition: all 0.2s ease;
-}
-.verifier-input:focus {
-  border-color: #0062ff;
-  background: #ffffff;
-  box-shadow: 0 0 0 3px rgba(0, 98, 255, 0.16);
-}
-.sample-keys-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 14px;
-  flex-wrap: wrap;
-  font-size: 12px;
+  border: 1px solid #d6e2f2;
+  font-size: 13px;
   color: #5a6e8c;
 }
-.btn-sample-chip {
-  padding: 5px 12px;
-  border-radius: 99px;
-  background: #eef5ff;
-  border: 1px solid rgba(0, 98, 255, 0.2);
-  color: #0055bb;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-.btn-sample-chip:hover {
-  background: #0062ff;
-  border-color: #0062ff;
-  color: #ffffff;
-}
-.verifier-result-box {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  margin-top: 20px;
-  padding: 16px 20px;
-  border-radius: 12px;
-  animation: fadeInResult 0.3s ease;
-}
-@keyframes fadeInResult {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-.verifier-result-box.valid {
-  background: rgba(16, 185, 129, 0.15);
-  border: 1px solid #0066cc;
-}
-.verifier-result-box.valid .result-icon {
-  color: #0066cc;
-  font-size: 20px;
-  font-weight: 800;
-}
-.verifier-result-box.invalid {
-  background: rgba(239, 68, 68, 0.15);
-  border: 1px solid #7a7a7a;
-}
-.verifier-result-box.invalid .result-icon {
-  color: #7a7a7a;
-  font-size: 20px;
-  font-weight: 800;
-}
-.result-details strong {
-  display: block;
+.license-help-steps strong {
+  color: #0f224a;
   font-size: 14px;
-  color: #ffffff;
 }
-.result-details p {
-  margin: 4px 0 0;
+.license-help-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.license-help-widget .license-help-note {
+  margin: 16px 0 0;
   font-size: 12px;
-  color: #e0e0e0;
 }
 
 /* 3D Books with Depth & Spine */

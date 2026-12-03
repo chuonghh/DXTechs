@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import LucianButton from '../components/LucianButton.vue'
 import PageIntro from '../components/PageIntro.vue'
 import { resourceSections } from '../data/resources.ts'
 import { useContentStore } from '../stores/content'
@@ -44,35 +43,6 @@ const filteredGlossary = computed(() => {
     return matchesCategory && matchesQuery
   })
 })
-
-// License Key Verifier Simulator
-const verifyKeyInput = ref('')
-const verifyState = ref<'idle' | 'checking' | 'valid' | 'invalid'>('idle')
-const verifiedInfo = ref<{ product: string; type: string; status: string } | null>(null)
-
-function runLicenseCheck() {
-  const key = verifyKeyInput.value.trim()
-  if (!key) return
-  verifyState.value = 'checking'
-  setTimeout(() => {
-    if (key.length >= 10 && (key.includes('-') || key.length === 25)) {
-      verifyState.value = 'valid'
-      verifiedInfo.value = {
-        product: key.toUpperCase().includes('WIN') ? 'Windows 11 Pro Retail' : 'Microsoft 365 Family CSP',
-        type: 'Chính hãng (Official ESD License)',
-        status: 'Kích hoạt trực tuyến thành công · 100% Hợp lệ',
-      }
-    } else {
-      verifyState.value = 'invalid'
-      verifiedInfo.value = null
-    }
-  }, 450)
-}
-
-function pasteSampleKey(sample: string) {
-  verifyKeyInput.value = sample
-  runLicenseCheck()
-}
 </script>
 
 <template>
@@ -101,58 +71,27 @@ function pasteSampleKey(sample: string) {
       </RouterLink>
     </div>
 
-    <!-- Interactive License Integrity Checker Simulator Strip -->
-    <section class="license-verifier-widget-3d" aria-labelledby="verifier-title">
-      <div class="verifier-content">
-        <span class="eyebrow">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display: inline-block; vertical-align: -2px; margin-right: 6px; color: #0062ff;">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-            <path d="m9 12 2 2 4-4"/>
-          </svg>
-          TIỆN ÍCH TRỰC TUYẾN
-        </span>
-        <h2 id="verifier-title">Kiểm tra tính toàn vẹn của mã bản quyền (License Key Verifier)</h2>
-        <p>Mô phỏng xác thực định dạng Product Key thông qua cổng đối chiếu Microsoft CSP &amp; KMS Gateway thời gian thực.</p>
-
-        <form class="verifier-form-row" @submit.prevent="runLicenseCheck">
-          <input
-            v-model="verifyKeyInput"
-            type="text"
-            class="verifier-input"
-            placeholder="Nhập mã Product Key (Ví dụ: DXT25-A8F9-94BE-7C21-DXTECH)"
-            aria-label="Nhập mã bản quyền"
-          />
-          <LucianButton
-            type="submit"
-            variant="primary"
-            :loading="verifyState === 'checking'"
-          >
-            Kiểm tra bản quyền <span>→</span>
-          </LucianButton>
-        </form>
-
-        <div class="sample-keys-row">
-          <span>Mã mẫu thử nghiệm:</span>
-          <button type="button" class="btn-sample-chip" @click="pasteSampleKey('WIN11-PRO-RETAIL-9842-DXTECH')">Windows 11 Pro</button>
-          <button type="button" class="btn-sample-chip" @click="pasteSampleKey('M365-FAMILY-SUB-7721-DXTECH')">Microsoft 365</button>
-          <button type="button" class="btn-sample-chip" @click="pasteSampleKey('JETBRAINS-ALL-PACK-5512-DX')">JetBrains Pack</button>
-        </div>
-
-        <div v-if="verifyState === 'valid' && verifiedInfo" class="verifier-result-box valid" role="status">
-          <div class="result-icon">✓</div>
-          <div class="result-details">
-            <strong>Bản quyền hợp lệ: {{ verifiedInfo.product }}</strong>
-            <p>{{ verifiedInfo.type }} · {{ verifiedInfo.status }}</p>
-          </div>
-        </div>
-        <div v-else-if="verifyState === 'invalid'" class="verifier-result-box invalid" role="alert">
-          <div class="result-icon">✕</div>
-          <div class="result-details">
-            <strong>Định dạng mã chưa đúng tiêu chuẩn</strong>
-            <p>Mã bản quyền chính hãng thường có định dạng gồm các khối ký tự phân cách bằng dấu gạch ngang (-). Vui lòng kiểm tra lại.</p>
-          </div>
-        </div>
+    <!-- Kiểm tra giấy phép: chỉ dẫn tới kho key thật và cách kiểm tra chính thức của nhà phát hành (CT-3e). -->
+    <section class="license-help-widget" aria-labelledby="license-help-title">
+      <span class="eyebrow">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          <path d="m9 12 2 2 4-4"/>
+        </svg>
+        TIỆN ÍCH CHO KHÁCH HÀNG
+      </span>
+      <h2 id="license-help-title">Kiểm tra giấy phép của bạn</h2>
+      <p>Xem lại key đã mua tại DXTechs, hoặc tự kiểm tra trạng thái kích hoạt ngay trên máy theo cách chính thức của nhà phát hành.</p>
+      <ul class="license-help-steps">
+        <li><strong>Windows 11</strong><span>Cài đặt › Hệ thống › Kích hoạt</span></li>
+        <li><strong>Office</strong><span>Word › Tệp › Tài khoản › Thông tin sản phẩm</span></li>
+        <li><strong>Microsoft 365</strong><span>Tài khoản Microsoft › Dịch vụ &amp; gói đăng ký</span></li>
+      </ul>
+      <div class="license-help-actions">
+        <RouterLink class="button button-primary" to="/don-hang">Xem key đã mua tại DXTechs <span aria-hidden="true">→</span></RouterLink>
+        <RouterLink class="button button-outline" to="/tin-tuc/cach-kiem-tra-windows-office-da-kich-hoat">Hướng dẫn kiểm tra kích hoạt</RouterLink>
       </div>
+      <p class="license-help-note">DXTechs không thể xác minh key mua ở nơi khác — chỉ nhà phát hành xác nhận được giấy phép khi kích hoạt. Đừng dán key vào các trang "kiểm tra key" không rõ nguồn gốc.</p>
     </section>
 
     <!-- ROOT SECTION -->
