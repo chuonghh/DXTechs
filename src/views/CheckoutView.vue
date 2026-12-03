@@ -6,7 +6,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import PageIntro from '../components/PageIntro.vue'
-import { ApiError, createOrder, newIdempotencyKey } from '../api'
+import { ApiError, createOrder, newIdempotencyKey, retryAfterText } from '../api'
 import { formatPrice } from '../data/products'
 import { useAuthStore } from '../stores/auth'
 import { useShopStore } from '../stores/shop'
@@ -42,11 +42,18 @@ function describe(e: unknown) {
     return 'Bạn đang có 3 đơn chờ thanh toán. Hãy thanh toán hoặc huỷ bớt đơn cũ trước khi đặt đơn mới.'
   }
   if (code === 'sales.daily_limit') return 'Bạn đã đặt quá số đơn cho phép trong hôm nay. Vui lòng thử lại ngày mai hoặc gọi hotline.'
+  if (code === 'sales.price_changed') {
+    // Giá vừa đổi sau lần báo giá: server không tạo đơn. Lấy báo giá mới + khoá idempotency mới (đơn khác số tiền
+    // là một lần đặt khác) để lần bấm sau gửi đúng tổng mới.
+    idempotencyKey = newIdempotencyKey()
+    void shop.refreshQuote()
+    return `${e.message} Tổng tiền trên trang đã cập nhật theo giá mới — bấm "Đặt hàng" lại nếu bạn đồng ý.`
+  }
   if (code === 'sales.out_of_stock' || code === 'sales.cart_not_available') {
     void shop.refreshQuote()
     return 'Có sản phẩm vừa hết hàng hoặc đổi giá — giỏ hàng đã được cập nhật, vui lòng kiểm tra lại.'
   }
-  if (e.status === 429) return 'Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.'
+  if (e.status === 429) return `Bạn thao tác quá nhanh. Vui lòng thử lại ${retryAfterText(e.retryAfterSeconds)}.`
   if (e.status === 400) {
     const fields = Object.values(e.problem?.errors ?? {}).flat()
     return fields.length ? fields.join(' ') : e.message
@@ -64,6 +71,8 @@ async function placeOrder() {
       idempotencyKey,
       note.value.trim() || undefined,
       requestVat.value ? { companyName: vat.companyName.trim(), taxCode: vat.taxCode.trim(), address: vat.address.trim(), email: vat.email.trim() } : undefined,
+      // canSubmit đã bảo đảm có báo giá; gửi tổng đang hiển thị để server chặn nếu giá vừa đổi.
+      shop.quote?.totalVnd,
     )
     shop.clearCart()
     idempotencyKey = newIdempotencyKey()

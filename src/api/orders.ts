@@ -124,8 +124,13 @@ export function quoteCart(items: CartItemInput[], signal?: AbortSignal) {
  * Đặt hàng. `idempotencyKey` sinh một lần cho mỗi lần bấm "Đặt hàng" và giữ nguyên khi gửi lại (mạng chập chờn, bấm hai lần)
  * ⇒ server trả lại đúng đơn đã tạo thay vì tạo đơn thứ hai.
  */
-export function createOrder(items: CartItemInput[], idempotencyKey: string, note?: string, vatInfo?: VatInfoInput) {
-  return api.post<Order>('/orders', { items, note: note || null, vatInfo: vatInfo ?? null }, {
+/**
+ * Tạo đơn. `expectedTotalVnd` = tổng tiền khách đang nhìn thấy (từ báo giá của server): nếu giá đổi giữa lúc báo
+ * giá và lúc bấm đặt, server KHÔNG tạo đơn mà trả 409 `sales.price_changed` (server PR-24) — khách không bao giờ
+ * bị tạo đơn với số tiền khác số đã thấy.
+ */
+export function createOrder(items: CartItemInput[], idempotencyKey: string, note?: string, vatInfo?: VatInfoInput, expectedTotalVnd?: number) {
+  return api.post<Order>('/orders', { items, note: note || null, vatInfo: vatInfo ?? null, expectedTotalVnd: expectedTotalVnd ?? null }, {
     headers: { 'Idempotency-Key': idempotencyKey },
   })
 }

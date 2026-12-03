@@ -28,7 +28,8 @@ export const useAuthStore = defineStore('auth', () => {
   function init(): Promise<void> {
     initPromise ??= (async () => {
       try {
-        await authApi.refreshSession()
+        // Đã đăng xuất / hết phiên ở lần trước ⇒ khỏi gọi refresh (tránh 401 vô ích trong console).
+        if (authApi.mayHaveSession()) await authApi.refreshSession()
       } catch {
         // Mất mạng / server lỗi: coi như chưa đăng nhập, trang công khai vẫn dùng được.
         user.value = null

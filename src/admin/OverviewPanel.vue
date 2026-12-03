@@ -21,15 +21,20 @@ const data = ref<SalesOverview | null>(null)
 const loading = ref(false)
 const error = ref('')
 
+// Bấm nhanh 7 → 90 ngày: request 7 ngày về sau sẽ ghi đè số liệu 90 ngày ⇒ chỉ nhận kết quả của lần gọi mới nhất
+// (review C1, cùng kiểu với OrdersPanel/CustomersPanel).
+let seq = 0
 async function load() {
+  const my = ++seq
   loading.value = true
   error.value = ''
   try {
-    data.value = await adminApi.overview(days.value)
+    const res = await adminApi.overview(days.value)
+    if (my === seq) data.value = res
   } catch (e) {
-    error.value = e instanceof ApiError ? e.message : 'Không tải được số liệu. Kiểm tra kết nối rồi thử lại.'
+    if (my === seq) error.value = e instanceof ApiError ? e.message : 'Không tải được số liệu. Kiểm tra kết nối rồi thử lại.'
   } finally {
-    loading.value = false
+    if (my === seq) loading.value = false
   }
 }
 onMounted(load)

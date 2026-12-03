@@ -36,6 +36,33 @@ export class ApiError extends Error {
   get isNetworkError(): boolean {
     return this.status === 0
   }
+
+  /** Mã lỗi nghiệp vụ của server (ProblemDetails.extensions.code), ví dụ "sales.price_changed". */
+  get code(): string | undefined {
+    const c = this.problem?.code
+    return typeof c === 'string' ? c : undefined
+  }
+
+  /**
+   * Số giây nên chờ trước khi thử lại (429). Ưu tiên `retryAfterSeconds` trong body, sau đó header `Retry-After`
+   * (server đã expose header này qua CORS — PR-25b).
+   */
+  get retryAfterSeconds(): number | undefined {
+    const fromBody = this.problem?.retryAfterSeconds
+    if (typeof fromBody === 'number' && fromBody > 0) return fromBody
+    const fromHeader = this.problem?.[RETRY_AFTER_KEY]
+    return typeof fromHeader === 'number' && fromHeader > 0 ? fromHeader : undefined
+  }
+}
+
+/** Khoá nội bộ lưu giá trị header Retry-After vào problem (không trùng field nào của server). */
+const RETRY_AFTER_KEY = '__retryAfterHeader'
+
+/** "thử lại sau 12 phút" / "sau 40 giây" — dùng cho thông báo 429. */
+export function retryAfterText(seconds: number | undefined): string {
+  if (!seconds) return 'sau ít phút'
+  if (seconds < 60) return `sau ${Math.ceil(seconds)} giây`
+  return `sau ${Math.ceil(seconds / 60)} phút`
 }
 
 type QueryValue = string | number | boolean | null | undefined
@@ -83,25 +110,104 @@ async function toApiError(response: Response): Promise<ApiError> {
       problem = undefined
     }
   }
+  const retryAfter = Number(response.headers.get('retry-after'))
+  if (Number.isFinite(retryAfter) && retryAfter > 0) problem = { ...problem, [RETRY_AFTER_KEY]: retryAfter }
   const message = problem?.detail || problem?.title || `Yêu cầu thất bại (HTTP ${response.status})`
   return new ApiError(response.status, message, problem)
 }
 
-export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+/** Cách đọc phần thân của một phản hồi thành công. Chạy TRONG thời gian chờ (timeout tính cả lúc tải body). */
+type ReadBody<T> = (response: Response) => Promise<T>
+
+const readJsonOrText = async <T>(response: Response): Promise<T> => {
+  if (response.status === 204) return undefined as T
+  const contentType = response.headers.get('content-type') ?? ''
+  return (contentType.includes('json') ? await response.json() : await response.text()) as T
+}
+
+/**
+ * Bọc một lần gửi: access token hết hạn/không hợp lệ (401) ⇒ làm mới phiên một lần rồi gửi lại. Không lặp vô hạn:
+ * nếu lần gửi lại vẫn 401 thì lỗi được trả thẳng cho nơi gọi.
+ */
+async function withAuthRetry<T>(options: RequestOptions, run: () => Promise<T>): Promise<T> {
   try {
-    return await send<T>(path, options)
+    return await run()
   } catch (error) {
-    // Access token hết hạn/không hợp lệ ⇒ làm mới phiên một lần rồi gửi lại. Không lặp vô hạn: lần gửi lại có skipAuth=false
-    // nhưng nếu vẫn 401 thì lỗi được trả thẳng cho nơi gọi.
     const hadToken = !options.skipAuth && !!authHooks?.getAccessToken()
     if (error instanceof ApiError && error.status === 401 && hadToken && authHooks && (await authHooks.refresh())) {
-      return send<T>(path, options)
+      return run()
     }
     throw error
   }
 }
 
-async function send<T>(path: string, options: RequestOptions): Promise<T> {
+export function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  return withAuthRetry(options, () => send(path, options, readJsonOrText<T>))
+}
+
+/**
+ * Như apiRequest nhưng trả kèm header phản hồi — dùng khi server đặt thông tin ở header
+ * (ví dụ `X-Total-Count` của hàng chờ đối soát). Header phải được server expose qua CORS mới đọc được.
+ */
+export function apiRequestWithHeaders<T>(path: string, options: RequestOptions = {}): Promise<{ data: T; headers: Headers }> {
+  return withAuthRetry(options, () =>
+    send(path, options, async (response) => ({ data: await readJsonOrText<T>(response), headers: response.headers })),
+  )
+}
+
+export interface DownloadedFile {
+  blob: Blob
+  fileName: string
+}
+
+/**
+ * Tải file (CSV/XLSX…) qua fetch để gắn được Bearer token — web và API khác origin nên không dùng được
+ * `<a href download>` (link thường không mang header Authorization). Tên file lấy từ `Content-Disposition`.
+ * Mặc định chờ tối đa 2 phút vì file lớn được server sinh và đẩy về sau khi ghi xong.
+ */
+export function apiDownload(path: string, options: RequestOptions & { fallbackName: string }): Promise<DownloadedFile> {
+  const { fallbackName, ...rest } = options
+  const opts: RequestOptions = { timeoutMs: 120_000, ...rest, headers: { Accept: '*/*', ...(rest.headers as Record<string, string> | undefined) } }
+  return withAuthRetry(opts, () =>
+    send(path, opts, async (response) => ({
+      blob: await response.blob(),
+      fileName: fileNameFrom(response.headers.get('content-disposition')) ?? fallbackName,
+    })),
+  )
+}
+
+/** Đọc tên file từ `attachment; filename="x.csv"` hoặc `filename*=UTF-8''x.csv`. Bỏ ký tự đường dẫn để an toàn. */
+export function fileNameFrom(header: string | null): string | undefined {
+  if (!header) return undefined
+  const star = /filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/.exec(header)
+  let name: string | undefined
+  if (star?.[1]) {
+    try {
+      name = decodeURIComponent(star[1].trim())
+    } catch {
+      name = undefined
+    }
+  }
+  name ??= /filename\s*=\s*"?([^";]+)"?/i.exec(header)?.[1]?.trim()
+  const safe = name?.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim()
+  return safe || undefined
+}
+
+/** Đưa blob cho trình duyệt lưu (tạo object URL tạm rồi thu hồi). */
+export function saveFile({ blob, fileName }: DownloadedFile) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = fileName
+  a.rel = 'noopener'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  // Thu hồi sau một nhịp: một số trình duyệt bắt đầu tải bất đồng bộ sau click().
+  setTimeout(() => URL.revokeObjectURL(url), 1_000)
+}
+
+async function send<T>(path: string, options: RequestOptions, read: ReadBody<T>): Promise<T> {
   const { body, query, timeoutMs = DEFAULT_TIMEOUT_MS, headers, signal, skipAuth, ...init } = options
 
   // Gộp timeout với signal của nơi gọi (ví dụ huỷ request khi rời trang).
@@ -137,10 +243,7 @@ async function send<T>(path: string, options: RequestOptions): Promise<T> {
     })
 
     if (!response.ok) throw await toApiError(response)
-    if (response.status === 204) return undefined as T
-
-    const contentType = response.headers.get('content-type') ?? ''
-    return (contentType.includes('json') ? await response.json() : await response.text()) as T
+    return await read(response)
   } catch (error) {
     if (error instanceof ApiError) throw error
     // Nơi gọi tự huỷ → ném lại nguyên lỗi AbortError để họ bỏ qua.

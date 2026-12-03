@@ -1,4 +1,5 @@
-export { api, apiRequest, ApiError } from './client'
+export { api, apiDownload, apiRequest, apiRequestWithHeaders, ApiError, fileNameFrom, retryAfterText, saveFile } from './client'
+export type { DownloadedFile } from './client'
 export type { ProblemDetails, RequestOptions } from './client'
 export { getHealth, getReadiness } from './health'
 export * from './catalog'

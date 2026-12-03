@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // Chi tiết đơn cho admin — ngăn trượt bên phải. Key chỉ hiện 4 ký tự cuối (server không trả key rõ cho admin).
 // Thao tác chỉ bật khi server báo được phép (actions); server vẫn kiểm tra lại, 409 ⇒ tải lại đơn.
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { adminApi, ApiError, MATCH_STATUS_LABELS, type AdminOrderDetail } from '../api'
 import StatusPill from './StatusPill.vue'
 import { ACTOR_LABELS, KEY_STATUS_LABELS, REASON_LABELS, STATUS_META, dateTime, vnd } from './format'
+import { useModal } from './useModal'
 
 const props = defineProps<{ code: string }>()
 const emit = defineEmits<{ (e: 'close'): void; (e: 'changed'): void }>()
@@ -17,7 +18,6 @@ const reason = ref('')
 const revokeKeys = ref(true)
 const notice = ref('')
 const panel = ref<HTMLElement | null>(null)
-let lastFocus: Element | null = null
 
 async function load() {
   error.value = ''
@@ -28,20 +28,15 @@ async function load() {
   }
 }
 
-function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') emit('close')
-}
-onMounted(async () => {
-  lastFocus = document.activeElement
-  document.addEventListener('keydown', onKey)
-  await load()
-  await nextTick()
-  panel.value?.focus()
+// Bẫy focus + Esc/nền/✕ đi chung một cửa: đang lưu thì không đóng, đang gõ lý do dở thì hỏi lại (review C2, C3).
+const { requestClose } = useModal(panel, {
+  close: () => emit('close'),
+  busy: () => busy.value,
+  dirty: () => mode.value !== 'none' && reason.value.trim().length > 0,
+  discardMessage: 'Bỏ lý do / ghi chú đang nhập và đóng chi tiết đơn?',
+  onBlocked: () => (notice.value = 'Đang lưu thao tác, vui lòng đợi xong rồi đóng.'),
 })
-onBeforeUnmount(() => {
-  document.removeEventListener('keydown', onKey)
-  ;(lastFocus as HTMLElement | null)?.focus?.()
-})
+onMounted(load)
 
 function start(m: typeof mode.value) {
   mode.value = m
@@ -83,14 +78,14 @@ const vat = computed(() => order.value?.vatInfo ?? null)
 </script>
 
 <template>
-  <div class="drawer-backdrop" @click.self="emit('close')">
+  <div class="drawer-backdrop" @click.self="requestClose">
     <aside ref="panel" class="drawer" role="dialog" aria-modal="true" :aria-label="`Chi tiết đơn ${code}`" tabindex="-1">
       <header class="drawer-head">
         <div>
           <span class="eyebrow-pill">Đơn hàng</span>
           <h2 class="mono">{{ code }}</h2>
         </div>
-        <button type="button" class="icon-btn" aria-label="Đóng" @click="emit('close')">✕</button>
+        <button type="button" class="icon-btn" aria-label="Đóng" @click="requestClose">✕</button>
       </header>
 
       <p v-if="error" class="adm-alert" role="alert">{{ error }}</p>

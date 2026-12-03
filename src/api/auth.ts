@@ -37,7 +37,34 @@ export function subscribeSession(listener: (user: UserProfile | null) => void) {
 
 function applySession(response: AuthResponse | null) {
   accessToken = response?.accessToken ?? null
+  writeSessionHint(response !== null)
   onSessionChange?.(response?.user ?? null)
+}
+
+// ---------- Gợi ý "có phiên" (chỉ để tránh gọi refresh vô ích) ----------
+// Cookie refresh là HttpOnly nên JavaScript không biết có phiên hay không. Trước đây mỗi lần mở trang đều gọi
+// /auth/refresh ⇒ khách chưa đăng nhập luôn thấy "401" đỏ trong console (trình duyệt tự in, không chặn được bằng JS).
+// Cờ này KHÔNG phải bí mật và không cấp quyền gì: '1' = lần cuối tab này biết là đang đăng nhập, '0' = đã đăng xuất /
+// hết phiên. Chưa có cờ (lần đầu sau khi cập nhật web) ⇒ vẫn thử refresh một lần cho người đang đăng nhập sẵn.
+// Sai lệch tệ nhất: cờ '0' nhưng cookie còn sống (vd. đăng nhập ở tab khác rồi xoá localStorage) ⇒ người dùng
+// thấy trạng thái chưa đăng nhập cho tới khi tải lại/đăng nhập — chấp nhận được, không ảnh hưởng bảo mật.
+const SESSION_HINT_KEY = 'dxtechs:has-session'
+
+function writeSessionHint(hasSession: boolean) {
+  try {
+    localStorage.setItem(SESSION_HINT_KEY, hasSession ? '1' : '0')
+  } catch {
+    /* chế độ riêng tư / bị chặn lưu trữ: bỏ qua, lần sau vẫn thử refresh */
+  }
+}
+
+/** false chỉ khi chắc chắn lần gần nhất đã đăng xuất / hết phiên. Không đọc được ⇒ true (thử refresh như cũ). */
+export function mayHaveSession(): boolean {
+  try {
+    return localStorage.getItem(SESSION_HINT_KEY) !== '0'
+  } catch {
+    return true
+  }
 }
 
 export function getAccessToken(): string | null {

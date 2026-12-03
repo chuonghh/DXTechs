@@ -7,6 +7,8 @@ import { dateTime, vnd } from './format'
 
 const emit = defineEmits<{ (e: 'changed'): void; (e: 'open-order', code: string): void }>()
 const items = ref<UnresolvedPayment[] | null>(null)
+/** Tổng số khoản lệch thật (X-Total-Count); danh sách chỉ chứa tối đa N khoản cũ nhất. */
+const total = ref(0)
 const error = ref('')
 const editing = ref<string | null>(null)
 const note = ref('')
@@ -25,7 +27,9 @@ const HINTS: Record<string, string> = {
 async function load() {
   error.value = ''
   try {
-    items.value = await adminApi.unresolvedPayments()
+    const res = await adminApi.unresolvedPaymentsWithTotal()
+    items.value = res.items
+    total.value = res.total
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : 'Không tải được hàng chờ đối soát.'
   }
@@ -46,6 +50,7 @@ async function resolve(p: UnresolvedPayment) {
     note.value = ''
     setTimeout(() => {
       items.value = (items.value ?? []).filter((x) => x.id !== p.id)
+      total.value = Math.max(0, total.value - 1)
       done.value = done.value.filter((x) => x !== p.id)
     }, 600)
     emit('changed')
@@ -65,6 +70,10 @@ async function resolve(p: UnresolvedPayment) {
       <p>Tiền đã vào tài khoản nhưng không tự khớp được với đơn. Xử lý xong thì ghi chú để lưu vết (ai, khi nào, làm gì).</p>
     </div>
     <p v-if="error" class="adm-alert" role="alert">{{ error }}</p>
+    <p v-if="items && total > items.length" class="adm-note" role="status">
+      Đang hiện {{ items.length }} khoản cũ nhất trên tổng {{ total }} khoản chưa xử lý. Xử lý xong các khoản này rồi tải lại để xem tiếp.
+      <button type="button" class="chip-btn" @click="load">Tải lại</button>
+    </p>
 
     <div v-if="items && items.length === 0" class="adm-card empty-state">
       <span class="big-check" aria-hidden="true">✓</span>
@@ -104,6 +113,7 @@ async function resolve(p: UnresolvedPayment) {
 </template>
 
 <style scoped>
+.adm-note { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--adm-accent-wash); color: var(--adm-ink); font-size: 13px; }
 .pay-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
 .pay-card { background: #fff; border: 1px solid var(--adm-line); border-left: 4px solid var(--adm-critical); border-radius: 18px; padding: 16px 18px; display: grid; gap: 6px; align-content: start; transition: opacity .4s, transform .4s; animation: rise .45s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--d); }
 .pay-card.resolved { opacity: .3; transform: scale(.98); border-left-color: var(--adm-good); }

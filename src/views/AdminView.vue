@@ -4,17 +4,19 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import '../admin/admin.css'
+import AuditPanel from '../admin/AuditPanel.vue'
 import CustomersPanel from '../admin/CustomersPanel.vue'
 import InventoryPanel from '../admin/InventoryPanel.vue'
 import OrderDrawer from '../admin/OrderDrawer.vue'
 import OrdersPanel from '../admin/OrdersPanel.vue'
 import OverviewPanel from '../admin/OverviewPanel.vue'
 import PaymentsPanel from '../admin/PaymentsPanel.vue'
+import ProductsPanel from '../admin/ProductsPanel.vue'
 import { adminApi, type StockLevel } from '../api'
 import { useAuthStore } from '../stores/auth'
 
-type Tab = 'overview' | 'orders' | 'payments' | 'inventory' | 'customers'
-const TABS: Tab[] = ['overview', 'orders', 'payments', 'inventory', 'customers']
+type Tab = 'overview' | 'orders' | 'payments' | 'products' | 'inventory' | 'customers' | 'audit'
+const TABS: Tab[] = ['overview', 'orders', 'payments', 'products', 'inventory', 'customers', 'audit']
 const LOW_STOCK = 10
 
 const route = useRoute()
@@ -29,6 +31,8 @@ const unresolved = ref(0)
 const pendingDelivery = ref(0)
 const drawerCode = ref<string | null>(null)
 const overview = ref<InstanceType<typeof OverviewPanel> | null>(null)
+/** Bộ lọc mở sẵn khi chuyển sang tab Nhật ký từ chỗ khác (vd. nút "Nhật ký" của một tài khoản). */
+const auditScope = ref<{ entityType?: string; entityId?: string }>({})
 
 async function loadStock() {
   stockLoading.value = true
@@ -42,8 +46,9 @@ async function loadStock() {
 }
 async function loadCounts() {
   try {
-    const [payments, paid] = await Promise.all([adminApi.unresolvedPayments(), adminApi.orders({ status: 'paid', pageSize: 1 })])
-    unresolved.value = payments.length
+    // Tổng thật từ header X-Total-Count — danh sách chỉ trả tối đa 200 khoản cũ nhất nên length có thể thiếu.
+    const [payments, paid] = await Promise.all([adminApi.unresolvedPaymentsWithTotal(), adminApi.orders({ status: 'paid', pageSize: 1 })])
+    unresolved.value = payments.total
     pendingDelivery.value = paid.total
   } catch {
     /* như trên */
@@ -60,7 +65,14 @@ watch(tab, (t) => {
 
 function go(t: string, filter?: string) {
   if (t === 'orders') orderFilter.value = filter
+  if (t === 'audit') auditScope.value = {}
   tab.value = t as Tab
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+function openUserAudit(userId: string) {
+  auditScope.value = { entityType: 'user', entityId: userId }
+  tab.value = 'audit'
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
@@ -75,8 +87,10 @@ const tabs = computed(() => [
   { id: 'overview' as Tab, label: 'Tổng quan', badge: 0 },
   { id: 'orders' as Tab, label: 'Đơn hàng', badge: pendingDelivery.value },
   { id: 'payments' as Tab, label: 'Đối soát', badge: unresolved.value },
+  { id: 'products' as Tab, label: 'Sản phẩm & giá', badge: 0 },
   { id: 'inventory' as Tab, label: 'Kho key', badge: lowStock.value },
   { id: 'customers' as Tab, label: 'Khách hàng', badge: 0 },
+  { id: 'audit' as Tab, label: 'Nhật ký', badge: 0 },
 ])
 const BADGE_HINT: Partial<Record<Tab, string>> = {
   orders: 'đơn chờ giao tay',
@@ -92,7 +106,7 @@ const firstName = computed(() => auth.user?.fullName?.split(/\s+/).slice(-1)[0] 
       <div class="hero-copy">
         <span class="eyebrow-pill">Bảng điều hành · Dữ liệu thời gian thực</span>
         <h1>Quản trị<br />bán hàng</h1>
-        <p>Chào {{ firstName }}. Doanh thu, đơn hàng, đối soát chuyển khoản, kho license key và khách hàng ở một nơi.</p>
+        <p>Chào {{ firstName }}. Doanh thu, đơn hàng, đối soát chuyển khoản, sản phẩm & giá, kho license key và khách hàng ở một nơi.</p>
       </div>
       <div class="hero-links">
         <RouterLink class="btn-outline" to="/quan-tri-noi-dung">Quản trị nội dung →</RouterLink>
@@ -119,8 +133,10 @@ const firstName = computed(() => auth.user?.fullName?.split(/\s+/).slice(-1)[0] 
       <OverviewPanel v-if="tab === 'overview'" ref="overview" :stock="stock" :low-stock-threshold="LOW_STOCK" @go="go" />
       <OrdersPanel v-else-if="tab === 'orders'" :initial-status="orderFilter" @changed="onChanged" />
       <PaymentsPanel v-else-if="tab === 'payments'" @changed="onChanged" @open-order="drawerCode = $event" />
+      <ProductsPanel v-else-if="tab === 'products'" @changed="onChanged" />
       <InventoryPanel v-else-if="tab === 'inventory'" :stock="stock" :loading="stockLoading" :low-stock-threshold="LOW_STOCK" @reload="loadStock" />
-      <CustomersPanel v-else />
+      <CustomersPanel v-else-if="tab === 'customers'" @audit="openUserAudit" />
+      <AuditPanel v-else :key="`${auditScope.entityType ?? ''}:${auditScope.entityId ?? ''}`" :initial-entity-type="auditScope.entityType" :initial-entity-id="auditScope.entityId" />
     </div>
 
     <OrderDrawer v-if="drawerCode" :code="drawerCode" @close="drawerCode = null" @changed="onChanged" />
