@@ -5,10 +5,8 @@ import LucianButton from '../components/LucianButton.vue'
 import PageIntro from '../components/PageIntro.vue'
 import { resourceSections } from '../data/resources.ts'
 import { useContentStore } from '../stores/content'
-import { useShopStore } from '../stores/shop.ts'
 
 const route = useRoute()
-const shop = useShopStore()
 
 const section = computed(() => String(route.params.section || ''))
 const topic = computed(() => String(route.params.topic || ''))
@@ -46,10 +44,6 @@ const filteredGlossary = computed(() => {
     return matchesCategory && matchesQuery
   })
 })
-
-function triggerDownload(itemTitle: string) {
-  shop.notify(`Đang tải xuống tài liệu: ${itemTitle}`)
-}
 
 // License Key Verifier Simulator
 const verifyKeyInput = ref('')
@@ -207,7 +201,7 @@ function pasteSampleKey(sample: string) {
     <template v-else-if="isNewsPage">
       <div class="news-list">
         <RouterLink v-for="(article, index) in articles" :key="article.slug" class="news-row" :to="`/tin-tuc/${article.slug}`">
-          <span class="news-number">0{{ index + 1 }}</span>
+          <span class="news-number">{{ String(index + 1).padStart(2, '0') }}</span>
           <div>
             <span class="article-index">{{ article.label }} · {{ article.date }} · {{ article.readTime }}</span>
             <h2>{{ article.title }}</h2>
@@ -234,7 +228,7 @@ function pasteSampleKey(sample: string) {
           </div>
           <div class="book-details">
             <div class="book-card-header">
-              <span class="book-index">0{{ index + 1 }}</span>
+              <span class="book-index">{{ String(index + 1).padStart(2, '0') }}</span>
               <span class="book-tag-pill">{{ book.tag }}</span>
             </div>
             <span class="eyebrow">{{ book.label }} · {{ book.pages }}</span>
@@ -270,19 +264,13 @@ function pasteSampleKey(sample: string) {
           <h2>{{ resource.title }}</h2>
           <p>{{ resource.detail }}</p>
           <div class="download-actions-row">
-            <LucianButton variant="primary" @click="triggerDownload(resource.title)">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display: inline-block; vertical-align: -2px; margin-right: 6px;">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>
-              </svg>
-              Tải xuống miễn phí
-            </LucianButton>
-            <a class="button button-outline" :href="resource.link" target="_blank" rel="noopener noreferrer">
-              Tài liệu gốc <span>↗</span>
+            <a v-if="resource.link" class="button button-primary" :href="resource.link" target="_blank" rel="noopener noreferrer">
+              Mở tài liệu từ nguồn chính thức <span>↗</span>
             </a>
           </div>
         </article>
       </div>
-      <p class="resource-note">Toàn bộ tài liệu được chọn lọc từ các nguồn phát hành uy tín của ngành công nghệ. Bản quyền thuộc đơn vị xuất bản tương ứng.</p>
+      <p class="resource-note">Tài liệu được chọn lọc từ nguồn phát hành chính thức và mở trực tiếp tại trang của đơn vị phát hành; DXTechs không lưu lại bản sao. Bản quyền thuộc đơn vị xuất bản tương ứng.</p>
     </template>
 
     <!-- GLOSSARY WITH CATEGORY FILTER -->

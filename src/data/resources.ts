@@ -54,8 +54,9 @@ export interface ResourceDownload {
   detail: string
   link: string
   label: string
-  /** Chỉ có ở dữ liệu cũ (minh hoạ); dữ liệu từ API không có. */
+  /** Ví dụ "PDF + Web · Tiếng Anh · Miễn phí" — từ đoạn "Định dạng: …" của bài (API) hoặc dữ liệu cũ. */
   format?: string
+  /** Chỉ có ở dữ liệu cũ (minh hoạ); dữ liệu từ API không có. */
   downloads?: string
 }
 

@@ -134,8 +134,11 @@ export function toBook(p: PostSummary, index: number): ResourceBook {
   }
 }
 
+/** Tài liệu tải về: đoạn "Định dạng: …" (quy ước seed, tuỳ chọn) ⇒ nhãn định dạng; link lấy từ nút CTA (nguồn chính thức). */
 export function toDownload(p: PostSummary): ResourceDownload {
-  return { title: p.title, detail: p.excerpt ?? '', link: firstCta(blocksOf(p)), label: p.label ?? '' }
+  const blocks = blocksOf(p)
+  const format = paragraphs(blocks).find((t) => t.startsWith('Định dạng:'))?.replace(/^Định dạng:\s*/, '') || undefined
+  return { title: p.title, detail: p.excerpt ?? '', link: firstCta(blocks), label: p.label ?? '', format }
 }
 
 export const useContentStore = defineStore('content', () => {
