@@ -23,15 +23,15 @@ export interface EditBlock {
   question: string
 }
 
-export const BLOCK_TYPES: { type: BlockType; label: string }[] = [
-  { type: 'heading', label: 'Tiêu đề' },
-  { type: 'paragraph', label: 'Đoạn văn' },
-  { type: 'list', label: 'Danh sách' },
-  { type: 'image', label: 'Ảnh' },
-  { type: 'callout', label: 'Ghi chú nổi bật' },
-  { type: 'quote', label: 'Trích dẫn' },
-  { type: 'cta', label: 'Nút kêu gọi' },
-  { type: 'faq', label: 'Hỏi – đáp' },
+export const BLOCK_TYPES: { type: BlockType; label: string; icon: string; hint: string }[] = [
+  { type: 'heading', label: 'Tiêu đề', icon: 'H', hint: 'Mục lớn (H2) hoặc mục nhỏ (H3)' },
+  { type: 'paragraph', label: 'Đoạn văn', icon: '¶', hint: 'Chữ thường, có đậm/nghiêng/link' },
+  { type: 'list', label: 'Danh sách', icon: '≡', hint: 'Gạch đầu dòng hoặc đánh số' },
+  { type: 'image', label: 'Ảnh', icon: '▣', hint: 'Ảnh từ thư viện + mô tả' },
+  { type: 'callout', label: 'Ghi chú nổi bật', icon: '!', hint: 'Hộp thông tin / cảnh báo' },
+  { type: 'quote', label: 'Trích dẫn', icon: '❝', hint: 'Câu trích + nguồn' },
+  { type: 'cta', label: 'Nút kêu gọi', icon: '→', hint: 'Nút dẫn tới trang khác' },
+  { type: 'faq', label: 'Hỏi – đáp', icon: '?', hint: 'Một cặp câu hỏi – trả lời' },
 ]
 
 const TOKEN = /\*\*(.+?)\*\*|\*(.+?)\*|\[([^\]]+)\]\(([^)\s]+)\)/g
