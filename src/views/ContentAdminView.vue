@@ -1,147 +1,175 @@
 <script setup lang="ts">
-// Quản trị nội dung (CT-C2, ADR-015): biên tập viên và admin soạn/đăng bài, quản lý ảnh, xử lý đăng ký tư vấn.
-// Quyền thật do server kiểm (policy `content`); editor không thấy đơn hàng/thanh toán/người dùng.
-import { onMounted, ref, watch } from 'vue'
-import { ApiError, contentAdmin, type AdminPost, type AdminPostRow, type PostStatus, type PostType } from '../api'
+// Quản trị nội dung (CT-C2, ADR-015; giao diện CT-UI đồng bộ với /admin): biên tập viên và admin soạn/đăng bài,
+// quản lý ảnh, xử lý đăng ký tư vấn. Quyền thật do server kiểm (policy `content`); editor không thấy đơn hàng/thanh toán.
+// Địa chỉ phản ánh trạng thái màn hình: ?tab=media|leads, ?edit=<id> (đang sửa bài), ?new=<loại> (đang soạn bài mới)
+// ⇒ F5 giữ nguyên chỗ đang làm, gửi link "sửa bài này" cho đồng nghiệp được.
+import { computed, onMounted, ref, watch } from 'vue'
+import { onBeforeRouteLeave, RouterLink, useRoute, useRouter } from 'vue-router'
+import '../admin/admin.css'
+import '../content-admin/content-admin.css'
+import { contentAdmin, type AdminContentSummary, type AdminPost, type PostType } from '../api'
+import ConfirmHost from '../content-admin/ConfirmHost.vue'
 import LeadsPanel from '../content-admin/LeadsPanel.vue'
 import MediaLibrary from '../content-admin/MediaLibrary.vue'
 import PostEditor from '../content-admin/PostEditor.vue'
+import PostsPanel from '../content-admin/PostsPanel.vue'
+import { TYPE_LABELS } from '../content-admin/meta'
 import { useAuthStore } from '../stores/auth'
 
+type Tab = 'posts' | 'media' | 'leads'
+const TABS: Tab[] = ['posts', 'media', 'leads']
+const POST_TYPES = Object.keys(TYPE_LABELS) as PostType[]
+
+const route = useRoute()
+const router = useRouter()
 const auth = useAuthStore()
-const tab = ref<'posts' | 'media' | 'leads'>('posts')
 
-const TYPE_LABELS: Record<PostType, string> = {
-  news: 'Tin tức', solution: 'Giải pháp', training: 'Đào tạo', resource: 'Tài nguyên', glossary: 'Thuật ngữ', page: 'Trang',
-}
-const STATUS_LABELS: Record<PostStatus, string> = { draft: 'Nháp', published: 'Đã đăng', archived: 'Lưu trữ' }
-
-const type = ref<PostType | ''>('news')
-const status = ref<PostStatus | ''>('')
-const q = ref('')
-const rows = ref<AdminPostRow[]>([])
-const cursor = ref<string | null>(null)
-const loading = ref(false)
-const error = ref('')
+const tab = ref<Tab>(TABS.includes(route.query.tab as Tab) ? (route.query.tab as Tab) : 'posts')
 // `session` cố định suốt một lần mở form: tạo bài xong (có id) KHÔNG được dựng lại form — nếu dùng id làm key, Vue dựng lại
 // component và mất thông báo "Đã đăng"/trạng thái đang sửa.
-const editing = ref<{ id: string | null; session: number } | null>(null)
+const editing = ref<{ id: string | null; type: PostType; session: number } | null>(null)
 let editorSession = 0
-function open(id: string | null) {
-  editing.value = { id, session: ++editorSession }
-}
+const editorDirty = ref(false)
+const summary = ref<AdminContentSummary | null>(null)
 
-async function load(more = false) {
-  loading.value = true
-  error.value = ''
+function readEditingFromQuery() {
+  const { edit, new: fresh } = route.query
+  if (typeof edit === 'string' && edit) editing.value = { id: edit, type: 'news', session: ++editorSession }
+  else if (typeof fresh === 'string' && POST_TYPES.includes(fresh as PostType)) editing.value = { id: null, type: fresh as PostType, session: ++editorSession }
+}
+readEditingFromQuery()
+
+async function loadSummary() {
   try {
-    const page = await contentAdmin.listPosts({
-      type: type.value || undefined, status: status.value || undefined, q: q.value.trim() || undefined,
-      cursor: more ? cursor.value ?? undefined : undefined, limit: 30,
-    })
-    rows.value = more ? [...rows.value, ...page.items] : page.items
-    cursor.value = page.nextCursor
-  } catch (e) {
-    error.value = e instanceof ApiError ? e.message : 'Không tải được danh sách bài.'
-  } finally {
-    loading.value = false
+    summary.value = await contentAdmin.summary()
+  } catch {
+    summary.value = null // server cũ chưa có endpoint ⇒ ẩn số liệu, phần còn lại vẫn chạy
   }
 }
 
-function isScheduled(row: AdminPostRow) {
-  return row.status === 'published' && !!row.publishedAt && new Date(row.publishedAt) > new Date()
+function confirmDiscard(): boolean {
+  return !editorDirty.value || window.confirm('Bài đang soạn có thay đổi chưa lưu. Bỏ thay đổi?')
+}
+
+function go(t: Tab) {
+  if (t === tab.value && !editing.value) return
+  if (editing.value && !confirmDiscard()) return
+  editorDirty.value = false
+  editing.value = null
+  tab.value = t
+}
+
+function openPost(id: string) {
+  editing.value = { id, type: 'news', session: ++editorSession }
+  window.scrollTo({ top: 0 })
+}
+
+function createPost(type: PostType) {
+  editing.value = { id: null, type, session: ++editorSession }
+  window.scrollTo({ top: 0 })
 }
 
 function onSaved(post: AdminPost) {
   if (editing.value && editing.value.id === null) editing.value = { ...editing.value, id: post.id }
+  void loadSummary()
 }
 
 function closeEditor() {
+  editorDirty.value = false
   editing.value = null
-  void load()
+  void loadSummary()
 }
 
-let searchTimer: ReturnType<typeof setTimeout> | undefined
-watch(q, () => {
-  clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => void load(), 300)
+// Đồng bộ trạng thái màn hình → địa chỉ (replace: không làm đầy lịch sử trình duyệt, giống trang bán hàng).
+watch([tab, editing], () => {
+  const query = {
+    tab: tab.value === 'posts' ? undefined : tab.value,
+    edit: tab.value === 'posts' && editing.value?.id ? editing.value.id : undefined,
+    new: tab.value === 'posts' && editing.value && !editing.value.id ? editing.value.type : undefined,
+  }
+  if (query.tab !== route.query.tab || query.edit !== route.query.edit || query.new !== route.query.new) void router.replace({ query })
 })
-watch([type, status], () => void load())
-onMounted(() => void load())
+
+// Rời khỏi trang biên tập (bấm menu, "Về website"…) khi bài chưa lưu ⇒ hỏi lại. Đóng tab/F5 do PostEditor bắt beforeunload.
+onBeforeRouteLeave(() => confirmDiscard())
+
+onMounted(() => void loadSummary())
+
+const tabs = computed(() => [
+  { id: 'posts' as Tab, label: 'Bài viết', badge: summary.value?.draft ?? 0, hint: 'bản nháp', tone: 'muted' },
+  { id: 'media' as Tab, label: 'Thư viện ảnh', badge: 0, hint: '', tone: '' },
+  { id: 'leads' as Tab, label: 'Đăng ký tư vấn', badge: summary.value?.leadsNew ?? 0, hint: 'đăng ký mới chờ xử lý', tone: 'alert' },
+])
+const roleLabel = computed(() => (auth.user?.role === 'admin' ? 'Quản trị viên' : 'Biên tập viên'))
+const firstName = computed(() => auth.user?.fullName?.split(/\s+/).slice(-1)[0] ?? 'bạn')
 </script>
 
 <template>
-  <div class="content-wrap content-admin">
-    <header class="ca-head">
-      <div>
-        <span class="eyebrow">Quản trị nội dung · {{ auth.user?.role === 'admin' ? 'Quản trị viên' : 'Biên tập viên' }}</span>
-        <h1>Nội dung website</h1>
+  <main class="adm adm-page ce-page">
+    <header class="adm-hero">
+      <div class="hero-copy">
+        <span class="eyebrow-pill">Biên tập nội dung · {{ roleLabel }}</span>
+        <h1>Quản trị<br />nội dung</h1>
+        <p>Chào {{ firstName }}. Tin tức, giải pháp, đào tạo, tài nguyên, thư viện ảnh và đăng ký tư vấn của website ở một nơi.</p>
       </div>
-      <nav class="ca-tabs" aria-label="Khu vực quản trị nội dung">
-        <button type="button" :class="{ active: tab === 'posts' }" @click="tab = 'posts'">Bài viết</button>
-        <button type="button" :class="{ active: tab === 'media' }" @click="tab = 'media'">Thư viện ảnh</button>
-        <button type="button" :class="{ active: tab === 'leads' }" @click="tab = 'leads'">Đăng ký tư vấn</button>
-        <RouterLink v-if="auth.isAdmin" to="/admin" class="ca-tab-link">Admin bán hàng →</RouterLink>
-        <RouterLink to="/" class="ca-tab-link">← Về website</RouterLink>
-      </nav>
+      <div class="hero-links">
+        <RouterLink v-if="auth.isAdmin" class="btn-outline" to="/admin">Quản trị bán hàng →</RouterLink>
+        <RouterLink class="btn-ghost" to="/">Về trang chủ</RouterLink>
+      </div>
     </header>
 
-    <template v-if="tab === 'posts'">
-      <PostEditor v-if="editing" :key="editing.session" :post-id="editing.id" :new-type="type || 'news'"
-        @saved="onSaved" @deleted="closeEditor" @close="closeEditor" />
+    <nav class="adm-tabs" aria-label="Khu vực quản trị nội dung">
+      <button v-for="t in tabs" :key="t.id" type="button" class="adm-tab" :class="{ on: tab === t.id }"
+        :aria-current="tab === t.id ? 'page' : undefined" @click="go(t.id)">
+        {{ t.label }}
+        <span v-if="t.badge" class="tab-badge" :class="t.tone" :aria-label="`${t.badge} ${t.hint}`">{{ t.badge }}</span>
+      </button>
+    </nav>
 
-      <section v-else class="ca-list">
-        <div class="ca-filters">
-          <select v-model="type" aria-label="Loại nội dung"><option value="">Mọi loại</option><option v-for="(l, t) in TYPE_LABELS" :key="t" :value="t">{{ l }}</option></select>
-          <select v-model="status" aria-label="Trạng thái"><option value="">Mọi trạng thái</option><option v-for="(l, s) in STATUS_LABELS" :key="s" :value="s">{{ l }}</option></select>
-          <input v-model="q" type="search" placeholder="Tìm theo tiêu đề, nội dung (không dấu cũng được)" aria-label="Tìm bài" />
-          <button type="button" class="button button-primary" @click="open(null)">+ Bài mới</button>
+    <div :key="tab + (editing ? 'e' : '')" class="adm-body">
+      <template v-if="tab === 'posts'">
+        <PostEditor v-if="editing" :key="editing.session" :post-id="editing.id" :new-type="editing.type"
+          @saved="onSaved" @deleted="closeEditor" @close="closeEditor" @dirty="editorDirty = $event" />
+        <PostsPanel v-else :summary="summary" @open="openPost" @create="createPost" />
+      </template>
+      <section v-else-if="tab === 'media'" class="ce-media-tab">
+        <div class="panel-intro">
+          <h2>Thư viện ảnh</h2>
+          <p>Ảnh dùng cho ảnh bìa và khối ảnh trong bài. Server tự xoá thông tin máy ảnh/vị trí, phát hiện ảnh trùng và không cho xoá ảnh đang được bài dùng.</p>
         </div>
-        <p v-if="error" class="ca-error" role="alert">{{ error }}</p>
-        <table class="ca-table">
-          <thead><tr><th>Tiêu đề</th><th>Loại</th><th>Trạng thái</th><th>Sửa lần cuối</th></tr></thead>
-          <tbody>
-            <tr v-for="row in rows" :key="row.id" tabindex="0" @click="open(row.id)" @keydown.enter="open(row.id)">
-              <td><strong>{{ row.title }}</strong><small>/{{ row.slug }}{{ row.parentId ? ' · hạng mục con' : '' }}{{ row.isFeatured ? ' · nổi bật' : '' }}</small></td>
-              <td>{{ TYPE_LABELS[row.type] }}</td>
-              <td><span class="ca-status" :class="isScheduled(row) ? 'scheduled' : row.status">{{ isScheduled(row) ? 'Hẹn giờ' : STATUS_LABELS[row.status] }}</span></td>
-              <td>{{ new Date(row.updatedAt).toLocaleString('vi-VN') }}</td>
-            </tr>
-          </tbody>
-        </table>
-        <p v-if="!rows.length && !loading" class="ca-empty">Không có bài nào khớp bộ lọc.</p>
-        <button v-if="cursor" type="button" class="button button-outline" :disabled="loading" @click="load(true)">Tải thêm</button>
+        <MediaLibrary />
       </section>
-    </template>
+      <LeadsPanel v-else @changed="loadSummary" />
+    </div>
 
-    <MediaLibrary v-else-if="tab === 'media'" />
-    <LeadsPanel v-else />
-  </div>
+    <ConfirmHost />
+  </main>
 </template>
 
 <style scoped>
-.content-admin { display: grid; gap: 1.25rem; padding-top: 1.5rem; padding-bottom: 3rem; }
-.ca-head { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 1rem; }
-.ca-head h1 { margin: .25rem 0 0; }
-.ca-tabs { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
-.ca-tabs button { padding: .5rem 1rem; border: 1px solid rgba(127, 127, 127, .3); border-radius: 999px; background: transparent; cursor: pointer; font: inherit; }
-.ca-tabs button.active { background: #0066cc; border-color: #0066cc; color: #fff; }
-.ca-tab-link { margin-left: .5rem; font-size: .9rem; }
-.ca-list { display: grid; gap: .75rem; }
-.ca-filters { display: flex; flex-wrap: wrap; gap: .5rem; }
-.ca-filters select, .ca-filters input { padding: .5rem .65rem; border: 1px solid rgba(127, 127, 127, .35); border-radius: 8px; font: inherit; }
-.ca-filters input { flex: 1 1 260px; }
-.ca-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
-.ca-table th { text-align: left; padding: .5rem; border-bottom: 2px solid rgba(127, 127, 127, .3); font-size: .8rem; text-transform: uppercase; opacity: .7; }
-.ca-table td { padding: .6rem .5rem; border-bottom: 1px solid rgba(127, 127, 127, .15); vertical-align: top; }
-.ca-table td small { display: block; opacity: .6; font-size: .78rem; }
-.ca-table tbody tr { cursor: pointer; }
-.ca-table tbody tr:hover, .ca-table tbody tr:focus { background: rgba(0, 102, 204, .06); outline: none; }
-.ca-status { padding: .15rem .55rem; border-radius: 999px; font-size: .78rem; background: rgba(127, 127, 127, .15); white-space: nowrap; }
-.ca-status.published { background: rgba(22, 163, 74, .15); color: #15803d; }
-.ca-status.scheduled { background: rgba(234, 140, 0, .15); color: #b45309; }
-.ca-status.archived { opacity: .6; }
-.ca-error { margin: 0; padding: .6rem .9rem; border-radius: 8px; background: rgba(220, 38, 38, .1); color: #b91c1c; }
-.ca-empty { opacity: .7; }
-@media (max-width: 700px) { .ca-table th:nth-child(4), .ca-table td:nth-child(4) { display: none; } }
+/* Cùng bố cục với AdminView (hero, thanh tab dính) — giữ bản sao nhỏ ở đây thay vì sửa CSS scoped của trang bán hàng. */
+.adm-page { min-height: 100vh; padding: 40px clamp(16px, 4vw, 72px) 80px; }
+.adm-hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; margin-bottom: 28px; }
+.hero-copy h1 { margin: 18px 0 12px; font: 800 clamp(40px, 5vw, 64px)/1.02 var(--font-heading); text-transform: uppercase; letter-spacing: -0.02em; color: #0b1a38; animation: adm-rise .6s cubic-bezier(.2,.8,.2,1) both; }
+.hero-copy p { margin: 0; max-width: 560px; color: var(--adm-ink-2); font-size: 16px; line-height: 1.5; }
+.hero-links { display: flex; gap: 8px; flex-wrap: wrap; }
+.hero-links a { text-decoration: none; }
+.adm-tabs { position: sticky; top: 0; z-index: 35; display: flex; gap: 6px; padding: 6px; margin-bottom: 24px; overflow-x: auto; background: rgba(251, 249, 245, .9); backdrop-filter: blur(10px); border: 1px solid var(--adm-line); border-radius: 999px; width: max-content; max-width: 100%; box-sizing: border-box; }
+.adm-tab { position: relative; display: inline-flex; align-items: center; gap: 8px; border: 0; background: transparent; padding: 10px 18px; border-radius: 999px; font: 600 14px var(--font-body); color: var(--adm-ink-2); cursor: pointer; white-space: nowrap; transition: background .25s, color .25s; }
+.adm-tab:hover { color: var(--adm-ink); background: #fff; }
+.adm-tab.on { background: var(--adm-navy); color: #fff; }
+.adm-tab:focus-visible { outline: 2px solid var(--adm-accent); outline-offset: 2px; }
+.tab-badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; display: grid; place-items: center; font-size: 11px; font-weight: 700; background: var(--adm-critical); color: #fff; }
+.tab-badge.muted { background: var(--adm-ink-3); }
+.adm-tab.on .tab-badge { background: var(--adm-cyan); color: var(--adm-navy); }
+/* Chỉ làm mờ dần, KHÔNG dùng transform: phần tử có animation transform trở thành khối chứa của position:fixed
+   ⇒ ngăn kéo/hộp thoại bên trong bị nhốt trong vùng nội dung thay vì phủ cả màn hình. */
+.adm-body { animation: ce-body-in .3s ease both; }
+@keyframes ce-body-in { from { opacity: 0; } }
+.ce-media-tab { display: grid; gap: 4px; }
+/* Thanh tab dính ở top 0 ⇒ thanh công cụ trình soạn dính ngay dưới nó. */
+.ce-page :deep(.ce-bar) { top: 64px; }
+.ce-page :deep(.ce-preview) { top: 148px; max-height: calc(100vh - 164px); }
+@media (max-width: 640px) { .adm-page { padding-top: 24px; } .ce-page :deep(.ce-bar) { position: static; } }
+@media (prefers-reduced-motion: reduce) { .adm-body, .hero-copy h1 { animation: none; } }
 </style>
