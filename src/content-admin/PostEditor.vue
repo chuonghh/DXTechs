@@ -1,7 +1,10 @@
 <script setup lang="ts">
-// Soạn một bài (CT-C2): tạo nháp → sửa (mỗi lần lưu là một phiên bản) → đăng ngay / hẹn giờ → huỷ đăng / lưu trữ / xoá.
+// Soạn một bài (CT-C2, giao diện CT-UI): tạo nháp → sửa (mỗi lần lưu là một phiên bản) → đăng ngay / hẹn giờ → huỷ đăng / lưu trữ / xoá.
 // Hai người sửa cùng lúc: server trả 409 cho người lưu sau ⇒ báo và cho tải lại bản mới (không ghi đè lặng lẽ).
-import { computed, onMounted, ref, watch } from 'vue'
+// CT-UI: thanh công cụ dính + Ctrl/⌘+S, chế độ Soạn / Chia đôi / Xem trước, thẻ bên phải gập được, chống mất bài
+// (hỏi khi rời trang + bản nháp cục bộ), SEO có đếm ký tự và xem trước kết quả tìm kiếm.
+// Các hàm nghiệp vụ (run, save, publishNow, schedule, unpublish, archive, changeSlug, restore…) giữ nguyên như CT-C2.
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ContentBlocks from '../components/ContentBlocks.vue'
 import {
   ApiError,
@@ -17,16 +20,18 @@ import {
   type RevisionRow,
 } from '../api'
 import BlockEditor from './BlockEditor.vue'
-import MediaLibrary from './MediaLibrary.vue'
+import { askConfirm } from './confirm'
+import ContentStatusPill from './ContentStatusPill.vue'
+import { clearDraft, draftKey, readDraft, writeDraft, type LocalDraft } from './localDraft'
+import MediaPickerDrawer from './MediaPickerDrawer.vue'
+import { clock, dateTime, DISPLAY_STATUS, displayStatus, PUBLIC_PATH, TYPE_LABELS } from './meta'
 import { suggestSlug, toContentBlocks, toEditBlock, type EditBlock } from './blocks'
 
 const props = defineProps<{ postId: string | null; newType: PostType }>()
-const emit = defineEmits<{ saved: [post: AdminPost]; deleted: []; close: [] }>()
+const emit = defineEmits<{ saved: [post: AdminPost]; deleted: []; close: []; dirty: [value: boolean] }>()
 
-const TYPE_LABELS: Record<PostType, string> = {
-  news: 'Tin tức', solution: 'Giải pháp', training: 'Đào tạo', resource: 'Tài nguyên', glossary: 'Thuật ngữ', page: 'Trang',
-}
-const PUBLIC_PATH: Partial<Record<PostType, string>> = { news: '/tin-tuc/' }
+const SEO_TITLE_MAX = 60
+const SEO_DESC_MAX = 155
 
 const post = ref<AdminPost | null>(null)
 const type = ref<PostType>(props.newType)
@@ -56,25 +61,47 @@ const media = ref<Record<string, MediaItem>>({})
 const picker = ref<null | { target: 'cover' } | { target: 'block'; blockId: string }>(null)
 
 const busy = ref(false)
+const loaded = ref(!props.postId)
 const message = ref('')
 const error = ref('')
 const conflict = ref(false)
 const dirty = ref(false)
+const lastSavedAt = ref<Date | null>(null)
+const draftOffer = ref<LocalDraft | null>(null)
+const publishMenu = ref<HTMLDetailsElement | null>(null)
+
+type ViewMode = 'edit' | 'split' | 'preview'
+const viewMode = ref<ViewMode>(typeof window !== 'undefined' && window.innerWidth >= 1280 ? 'split' : 'edit')
+const VIEW_MODES: { id: ViewMode; label: string }[] = [
+  { id: 'edit', label: 'Soạn' },
+  { id: 'split', label: 'Chia đôi' },
+  { id: 'preview', label: 'Xem trước' },
+]
 
 const isNew = computed(() => !post.value)
+const canSave = computed(() => !busy.value && !!title.value.trim() && (!isNew.value || !!slug.value))
 const canHaveParent = computed(() => type.value === 'solution' || type.value === 'training')
-const statusText = computed(() => {
-  const p = post.value
-  if (!p) return 'Bài mới (chưa lưu)'
-  if (p.status === 'published' && p.publishedAt && new Date(p.publishedAt) > new Date()) {
-    return `Hẹn giờ đăng ${new Date(p.publishedAt).toLocaleString('vi-VN')}`
-  }
-  return { draft: 'Bản nháp', published: 'Đã đăng', archived: 'Lưu trữ' }[p.status]
+const status = computed(() => (post.value ? displayStatus(post.value) : 'draft'))
+const statusMeta = computed(() => (post.value ? DISPLAY_STATUS[status.value] : { label: 'Bài mới', icon: '+', color: '#0062ff' }))
+const scheduledText = computed(() =>
+  status.value === 'scheduled' && post.value?.publishedAt ? `Lên web lúc ${dateTime(post.value.publishedAt)}` : '')
+const saveState = computed(() => {
+  if (busy.value) return 'Đang lưu…'
+  if (dirty.value) return isNew.value ? 'Chưa tạo — chưa lưu' : 'Có thay đổi chưa lưu'
+  if (lastSavedAt.value) return `Đã lưu lúc ${clock(lastSavedAt.value)}`
+  return post.value ? `Sửa lần cuối ${dateTime(post.value.updatedAt)}` : ''
 })
+const publicUrl = computed(() =>
+  post.value && status.value === 'live' && PUBLIC_PATH[type.value] ? PUBLIC_PATH[type.value]! + post.value.slug : null)
 const previewMedia = computed<Record<string, MediaRef>>(() =>
   Object.fromEntries(Object.values(media.value).map((m) => [m.id, { url: m.url, width: m.width, height: m.height }])))
 const previewBlocks = computed(() => toContentBlocks(blocks.value))
 const coverUrl = computed(() => (coverMediaId.value ? media.value[coverMediaId.value]?.url : null) ?? post.value?.coverImageUrl ?? null)
+
+// SEO: giá trị rỗng ⇒ web dùng tiêu đề / tóm tắt — hiện giá trị dự phòng mờ để người soạn biết Google sẽ thấy gì.
+const seoTitleShown = computed(() => seoTitle.value.trim() || title.value.trim() || 'Tiêu đề bài viết')
+const seoDescShown = computed(() => seoDescription.value.trim() || excerpt.value.trim() || 'Mô tả ngắn hiển thị dưới tiêu đề trong kết quả tìm kiếm.')
+const seoPath = computed(() => `dxtechs.com${PUBLIC_PATH[type.value] ?? '/'}${post.value?.slug ?? slug.value}`)
 
 function fill(p: AdminPost) {
   post.value = p
@@ -116,11 +143,33 @@ function input(): PostInput {
   }
 }
 
+/** Đổ nội dung từ bản nháp cục bộ vào form (không gửi server — người soạn tự bấm Lưu). */
+function applyInput(c: PostInput, draftSlug: string) {
+  title.value = c.title
+  excerpt.value = c.excerpt ?? ''
+  label.value = c.label ?? ''
+  keyPoints.value = c.keyPoints.join('\n')
+  topicId.value = c.topicId
+  parentId.value = c.parentId
+  coverMediaId.value = c.coverMediaId
+  coverImageAlt.value = c.coverImageAlt ?? ''
+  seoTitle.value = c.seoTitle ?? ''
+  seoDescription.value = c.seoDescription ?? ''
+  sortOrder.value = c.sortOrder
+  isFeatured.value = c.isFeatured
+  blocks.value = c.blocks.map(toEditBlock)
+  if (isNew.value && draftSlug) {
+    slug.value = draftSlug
+    slugTouched.value = true
+  }
+  queueMicrotask(() => { dirty.value = true })
+}
+
 function describe(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.status === 409 && e.problem?.code === 'content.edit_conflict') {
       conflict.value = true
-      return 'Bài vừa được người khác lưu sau khi bạn mở. Tải lại bản mới rồi sửa tiếp (thay đổi chưa lưu của bạn sẽ mất — hãy chép ra trước nếu cần).'
+      return 'Bài vừa được người khác lưu sau khi bạn mở. Chép nội dung của bạn ra (nút bên cạnh) rồi tải lại bản mới để sửa tiếp.'
     }
     const fields = Object.entries(e.problem?.errors ?? {}).map(([k, v]) => `${k}: ${v.join(' ')}`)
     return fields.length ? `${e.message} ${fields.join(' · ')}` : e.message
@@ -128,10 +177,14 @@ function describe(e: unknown): string {
   return 'Lỗi kết nối, vui lòng thử lại.'
 }
 
+const currentKey = computed(() => draftKey(post.value?.id ?? null, type.value))
+
 async function run(action: () => Promise<AdminPost | void>, done: string) {
   busy.value = true
   error.value = ''
   message.value = ''
+  if (publishMenu.value) publishMenu.value.open = false
+  const keyBefore = currentKey.value
   try {
     const result = await action()
     if (result) {
@@ -139,6 +192,10 @@ async function run(action: () => Promise<AdminPost | void>, done: string) {
       emit('saved', result)
       void loadRevisions()
     }
+    clearDraft(keyBefore)
+    clearDraft(currentKey.value)
+    draftOffer.value = null
+    lastSavedAt.value = new Date()
     message.value = done
   } catch (e) {
     error.value = describe(e)
@@ -177,9 +234,19 @@ const changeSlug = () => run(() => contentAdmin.changeSlug(post.value!.id, post.
   'Đã đổi địa chỉ — địa chỉ cũ tự chuyển sang địa chỉ mới.')
 
 async function remove() {
-  if (!post.value || !confirm(`Xoá bài "${post.value.title}"? Bài bị gỡ khỏi web (có thể khôi phục bởi quản trị hệ thống).`)) return
+  if (!post.value) return
+  const ok = await askConfirm({
+    title: 'Xoá bài viết?',
+    message: `"${post.value.title}" sẽ bị gỡ khỏi web và khỏi danh sách. Chỉ quản trị hệ thống khôi phục được.`,
+    confirmLabel: 'Xoá bài',
+    danger: true,
+  })
+  if (!ok) return
   await run(async () => { await contentAdmin.deletePost(post.value!.id, post.value!.version) }, 'Đã xoá.')
-  if (!error.value) emit('deleted')
+  if (!error.value) {
+    dirty.value = false
+    emit('deleted')
+  }
 }
 
 async function reload() {
@@ -187,8 +254,24 @@ async function reload() {
   await run(() => contentAdmin.getPost(post.value!.id), 'Đã tải bản mới nhất.')
 }
 
-const restore = (rev: RevisionRow) => run(() => contentAdmin.restore(post.value!.id, rev.id, post.value!.version),
-  `Đã khôi phục phiên bản lúc ${new Date(rev.savedAt).toLocaleString('vi-VN')}.`)
+async function restore(rev: RevisionRow) {
+  const ok = await askConfirm({
+    title: 'Khôi phục phiên bản?',
+    message: `Nội dung sẽ trở về bản lưu lúc ${dateTime(rev.savedAt)}. Bản hiện tại vẫn còn trong lịch sử, có thể khôi phục lại.`,
+    confirmLabel: 'Khôi phục',
+  })
+  if (ok) await run(() => contentAdmin.restore(post.value!.id, rev.id, post.value!.version), `Đã khôi phục phiên bản lúc ${dateTime(rev.savedAt)}.`)
+}
+
+const copied = ref(false)
+async function copyMine() {
+  try {
+    await navigator.clipboard.writeText(JSON.stringify({ slug: slug.value, ...input() }, null, 2))
+    copied.value = true
+  } catch {
+    error.value = 'Trình duyệt chặn sao chép — hãy tự chọn và chép nội dung trước khi tải lại.'
+  }
+}
 
 async function loadRevisions() {
   revisions.value = post.value ? await contentAdmin.revisions(post.value.id).catch(() => []) : []
@@ -251,9 +334,69 @@ async function setSessionStatus(s: CourseSession, status: CourseSession['status'
   }
 }
 
+// ---------- Chống mất bài ----------
+function requestClose() {
+  if (dirty.value && !window.confirm('Bài có thay đổi chưa lưu. Bỏ thay đổi và quay về danh sách?')) return
+  if (dirty.value) clearDraft(currentKey.value)
+  dirty.value = false
+  emit('close')
+}
+
+function discardDraft() {
+  if (draftOffer.value) clearDraft(currentKey.value)
+  draftOffer.value = null
+}
+
+function restoreDraft() {
+  const d = draftOffer.value
+  if (!d) return
+  applyInput(d.content, d.slug)
+  draftOffer.value = null
+  message.value = 'Đã khôi phục bản nháp trên máy này — kiểm tra lại rồi bấm Lưu.'
+}
+
+function offerDraft() {
+  const d = readDraft(currentKey.value)
+  if (!d) return
+  // Bản nháp giống hệt nội dung đang có ⇒ không cần hỏi.
+  if (JSON.stringify(d.content) === JSON.stringify(input())) {
+    clearDraft(currentKey.value)
+    return
+  }
+  draftOffer.value = d
+}
+
+let draftTimer: ReturnType<typeof setTimeout> | undefined
+function scheduleDraftWrite() {
+  clearTimeout(draftTimer)
+  draftTimer = setTimeout(() => {
+    if (!dirty.value || !loaded.value) return
+    writeDraft(currentKey.value, {
+      version: post.value?.version ?? null, savedAt: new Date().toISOString(), type: type.value, slug: slug.value, content: input(),
+    })
+  }, 1500)
+}
+
+function onBeforeUnload(e: BeforeUnloadEvent) {
+  if (!dirty.value) return
+  e.preventDefault()
+  e.returnValue = ''
+}
+
+function onKeydown(e: KeyboardEvent) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault()
+    if (canSave.value) void save()
+  }
+}
+
 watch(title, (t) => { if (isNew.value && !slugTouched.value) slug.value = suggestSlug(t) })
 watch([title, excerpt, label, keyPoints, topicId, parentId, coverMediaId, coverImageAlt, seoTitle, seoDescription, sortOrder, isFeatured, blocks],
-  () => { dirty.value = true }, { deep: true })
+  () => {
+    dirty.value = true
+    scheduleDraftWrite()
+  }, { deep: true })
+watch(dirty, (d) => emit('dirty', d))
 watch(type, () => {
   // Đổi loại khi tạo bài mới ⇒ chủ đề/bài cha cũ không còn hợp lệ. (Bài đã có: loại cố định, chỉ nạp lại danh sách.)
   if (isNew.value) { topicId.value = null; parentId.value = null }
@@ -261,6 +404,8 @@ watch(type, () => {
 })
 
 onMounted(async () => {
+  window.addEventListener('beforeunload', onBeforeUnload)
+  window.addEventListener('keydown', onKeydown)
   if (props.postId) {
     busy.value = true
     try {
@@ -271,166 +416,294 @@ onMounted(async () => {
       busy.value = false
     }
   }
+  loaded.value = true
+  queueMicrotask(offerDraft)
   await Promise.all([loadLookups(), loadRevisions()])
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', onBeforeUnload)
+  window.removeEventListener('keydown', onKeydown)
+  clearTimeout(draftTimer)
+  emit('dirty', false)
 })
 </script>
 
 <template>
-  <section class="post-editor">
-    <header class="pe-head">
-      <div>
-        <span class="eyebrow">{{ TYPE_LABELS[type] }} · {{ statusText }}</span>
-        <h2>{{ title || 'Bài chưa có tiêu đề' }}</h2>
-        <a v-if="post?.status === 'published' && PUBLIC_PATH[type]" :href="PUBLIC_PATH[type] + post.slug" target="_blank" rel="noopener">Xem trên web ↗</a>
+  <section class="post-editor" :class="`mode-${viewMode}`">
+    <!-- Thanh công cụ dính: nút Lưu luôn trong tầm tay khi cuộn. -->
+    <header class="ce-bar">
+      <button type="button" class="btn-ghost ce-back" @click="requestClose">← Danh sách</button>
+      <div class="ce-bar-state">
+        <span class="ce-bar-type">{{ TYPE_LABELS[type] }}</span>
+        <ContentStatusPill :meta="statusMeta" />
+        <span class="ce-save-state" :class="{ warn: dirty }" role="status">{{ saveState }}</span>
       </div>
-      <button type="button" class="button button-outline" @click="emit('close')">← Danh sách</button>
+      <div class="ce-modes" role="group" aria-label="Chế độ xem">
+        <button v-for="m in VIEW_MODES" :key="m.id" type="button" class="chip" :class="{ on: viewMode === m.id }"
+          :aria-pressed="viewMode === m.id" @click="viewMode = m.id">{{ m.label }}</button>
+      </div>
+      <div class="ce-bar-actions">
+        <button type="button" class="btn-outline" :disabled="!canSave" title="Ctrl/⌘ + S" @click="save">{{ isNew ? 'Tạo bản nháp' : 'Lưu' }}</button>
+        <details ref="publishMenu" class="ce-menu">
+          <summary class="btn-primary" role="button">Đăng ▾</summary>
+          <div class="ce-menu-panel" role="menu">
+            <button type="button" class="ce-menu-item" role="menuitem" :disabled="!canSave" @click="publishNow">▲ Lưu &amp; đăng ngay</button>
+            <div class="ce-menu-sep" />
+            <label class="ce-field ce-menu-schedule">Hẹn giờ đăng
+              <input v-model="scheduleAt" class="ce-input" type="datetime-local" />
+            </label>
+            <button type="button" class="ce-menu-item" role="menuitem" :disabled="!canSave || !scheduleAt" @click="schedule">⏱ Lưu &amp; hẹn giờ</button>
+            <template v-if="post">
+              <div class="ce-menu-sep" />
+              <button v-if="post.status === 'published'" type="button" class="ce-menu-item" role="menuitem" :disabled="busy" @click="unpublish">↩ Gỡ khỏi web (về nháp)</button>
+              <button v-if="post.status !== 'archived'" type="button" class="ce-menu-item" role="menuitem" :disabled="busy" @click="archive">▢ Lưu trữ</button>
+            </template>
+          </div>
+        </details>
+      </div>
     </header>
 
-    <p v-if="error" class="pe-error" role="alert">
-      {{ error }}
-      <button v-if="conflict" type="button" class="button button-outline" @click="reload">Tải lại bản mới</button>
+    <p v-if="error" class="adm-alert ce-msg" role="alert">
+      <span>{{ error }}</span>
+      <template v-if="conflict">
+        <button type="button" class="btn-outline" @click="copyMine">{{ copied ? 'Đã chép ✓' : 'Chép nội dung của tôi' }}</button>
+        <button type="button" class="btn-primary" @click="reload">Tải lại bản mới</button>
+      </template>
     </p>
-    <p v-else-if="message" class="pe-ok" role="status">{{ message }}</p>
+    <p v-else-if="message" class="adm-ok ce-msg" role="status">{{ message }}</p>
+    <p v-if="draftOffer" class="ce-draft-offer ce-msg" role="status">
+      <span>
+        Có bản nháp chưa lưu trên máy này lúc <strong>{{ dateTime(draftOffer.savedAt) }}</strong>.
+        <template v-if="post && draftOffer.version !== post.version"> Bài đã được lưu bản mới hơn kể từ đó — khôi phục sẽ thay nội dung trong form (chưa lưu lên server).</template>
+      </span>
+      <button type="button" class="btn-primary" @click="restoreDraft">Khôi phục</button>
+      <button type="button" class="btn-ghost" @click="discardDraft">Bỏ</button>
+    </p>
 
-    <div class="pe-grid">
-      <div class="pe-main">
-        <div class="pe-fields">
-          <label v-if="isNew">Loại nội dung
-            <select v-model="type"><option v-for="(l, t) in TYPE_LABELS" :key="t" :value="t">{{ l }}</option></select>
+    <div class="ce-layout">
+      <div v-show="viewMode !== 'preview'" class="ce-main">
+        <div class="ce-paper">
+          <label v-if="isNew" class="ce-field">Loại nội dung
+            <select v-model="type" class="ce-input"><option v-for="(l, t) in TYPE_LABELS" :key="t" :value="t">{{ l }}</option></select>
           </label>
-          <label>Tiêu đề * <input v-model="title" maxlength="200" required /></label>
-          <label v-if="isNew">Địa chỉ (slug) * — cố định sau khi tạo
-            <input v-model="slug" maxlength="150" pattern="[a-z0-9]+(-[a-z0-9]+)*" @input="slugTouched = true" />
+          <textarea v-model="title" class="ce-title" rows="1" maxlength="200" required placeholder="Tiêu đề bài viết" aria-label="Tiêu đề" @keydown.enter.prevent />
+          <div v-if="isNew" class="ce-slug">
+            <span class="ce-slug-prefix mono">{{ PUBLIC_PATH[type] ?? '/' }}</span>
+            <input v-model="slug" class="ce-input mono" maxlength="150" pattern="[a-z0-9]+(-[a-z0-9]+)*" aria-label="Địa chỉ (slug)" @input="slugTouched = true" />
+            <small class="ce-hint">Địa chỉ cố định sau khi tạo (đổi sau được, địa chỉ cũ tự chuyển hướng).</small>
+          </div>
+          <div v-else class="ce-slug">
+            <span class="ce-slug-prefix mono">{{ PUBLIC_PATH[type] ?? '/' }}</span>
+            <input v-model="newSlug" class="ce-input mono" maxlength="150" aria-label="Địa chỉ (slug)" />
+            <button type="button" class="btn-outline" :disabled="busy || newSlug === slug" @click="changeSlug">Đổi địa chỉ</button>
+            <a v-if="publicUrl" class="ce-link" :href="publicUrl" target="_blank" rel="noopener">Xem trên web ↗</a>
+          </div>
+          <label class="ce-field">Tóm tắt <small>Hiện trên thẻ bài và làm mô tả tìm kiếm khi không nhập mô tả SEO.</small>
+            <textarea v-model="excerpt" class="ce-input" rows="2" maxlength="500" />
           </label>
-          <div v-else class="pe-slug">
-            <label>Địa chỉ (slug) <input v-model="newSlug" maxlength="150" /></label>
-            <button type="button" class="button button-outline" :disabled="busy || newSlug === slug" @click="changeSlug">Đổi địa chỉ</button>
-          </div>
-          <label>Tóm tắt (hiện trên thẻ và mô tả tìm kiếm) <textarea v-model="excerpt" rows="2" maxlength="500" /></label>
-          <div class="pe-row">
-            <label>Nhãn <input v-model="label" maxlength="40" placeholder="HƯỚNG DẪN, BẢO MẬT…" /></label>
-            <label>Chủ đề
-              <select v-model="topicId"><option :value="null">— Không —</option><option v-for="t in topics" :key="t.id" :value="t.id">{{ t.name }}{{ t.isActive ? '' : ' (đang tắt)' }}</option></select>
-            </label>
-            <label v-if="canHaveParent">Thuộc trang (hạng mục con)
-              <select v-model="parentId"><option :value="null">— Là trang chính —</option><option v-for="p in parents" :key="p.id" :value="p.id">{{ p.title }}</option></select>
-            </label>
-          </div>
-          <label>Ý chính (mỗi dòng một ý, tối đa 10) <textarea v-model="keyPoints" rows="3" /></label>
         </div>
 
-        <h3>Nội dung</h3>
+        <h3 class="ce-section-title">Nội dung</h3>
         <BlockEditor v-model="blocks" :media="media" @pick-image="(id) => (picker = { target: 'block', blockId: id })" />
       </div>
 
-      <aside class="pe-side">
-        <div class="pe-card">
-          <h3>Đăng bài</h3>
-          <button type="button" class="button button-primary" :disabled="busy || !title.trim() || (isNew && !slug)" @click="save">{{ isNew ? 'Tạo bản nháp' : 'Lưu' }}</button>
-          <button type="button" class="button button-outline" :disabled="busy || !title.trim() || (isNew && !slug)" @click="publishNow">Lưu &amp; đăng ngay</button>
-          <label>Hẹn giờ đăng <input v-model="scheduleAt" type="datetime-local" /></label>
-          <button type="button" class="button button-outline" :disabled="busy || !scheduleAt" @click="schedule">Hẹn giờ</button>
-          <template v-if="post">
-            <button v-if="post.status === 'published'" type="button" class="button button-outline" :disabled="busy" @click="unpublish">Gỡ khỏi web (về nháp)</button>
-            <button v-if="post.status !== 'archived'" type="button" class="button button-outline" :disabled="busy" @click="archive">Lưu trữ</button>
-            <button type="button" class="pe-danger" :disabled="busy" @click="remove">Xoá bài</button>
-          </template>
-          <small v-if="dirty && post" class="pe-dirty">Có thay đổi chưa lưu</small>
-        </div>
+      <section v-show="viewMode !== 'edit'" class="ce-preview" aria-label="Xem trước">
+        <div class="ce-preview-head"><span class="eyebrow-pill">Xem trước</span><small class="ce-muted">Hiển thị như trên website</small></div>
+        <article class="article-detail ce-preview-body">
+          <img v-if="coverUrl" :src="coverUrl" :alt="coverImageAlt" class="ce-preview-cover" />
+          <h1 class="article-detail-title">{{ title || 'Tiêu đề bài viết' }}</h1>
+          <p v-if="excerpt" class="article-lead">{{ excerpt }}</p>
+          <ContentBlocks :blocks="previewBlocks" :media="previewMedia" />
+          <p v-if="!previewBlocks.length" class="ce-muted">Bài chưa có nội dung.</p>
+        </article>
+      </section>
 
-        <div class="pe-card">
-          <h3>Ảnh bìa</h3>
-          <img v-if="coverUrl" :src="coverUrl" alt="" class="pe-cover" />
-          <button type="button" class="button button-outline" @click="picker = { target: 'cover' }">Chọn ảnh bìa</button>
-          <button v-if="coverMediaId" type="button" class="pe-link" @click="coverMediaId = null">Bỏ ảnh bìa</button>
-          <input v-model="coverImageAlt" maxlength="200" placeholder="Mô tả ảnh bìa" />
-        </div>
-
-        <div class="pe-card">
-          <h3>SEO &amp; hiển thị</h3>
-          <label>Tiêu đề SEO <input v-model="seoTitle" maxlength="70" /></label>
-          <label>Mô tả SEO <textarea v-model="seoDescription" rows="2" maxlength="160" /></label>
-          <label>Thứ tự <input v-model.number="sortOrder" type="number" /></label>
-          <label class="pe-check"><input v-model="isFeatured" type="checkbox" /> Nổi bật (trang chủ)</label>
-        </div>
-
-        <div v-if="post" class="pe-card">
-          <h3>Phiên bản ({{ revisions.length }})</h3>
-          <ul class="pe-revisions">
-            <li v-for="(rev, i) in revisions" :key="rev.id">
-              <span>{{ new Date(rev.savedAt).toLocaleString('vi-VN') }} — {{ rev.title }}</span>
-              <button v-if="i > 0" type="button" class="pe-link" :disabled="busy" @click="restore(rev)">Khôi phục</button>
-              <em v-else>hiện tại</em>
-            </li>
-          </ul>
-        </div>
-
-        <div v-if="post && type === 'training'" class="pe-card">
-          <h3>Lịch khai giảng</h3>
-          <ul class="pe-sessions">
-            <li v-for="s in sessions" :key="s.id">
-              <span>{{ s.startsOn }} · {{ s.format }}{{ s.location ? ` · ${s.location}` : '' }}{{ s.seats ? ` · ${s.seats} chỗ` : '' }}</span>
-              <select :value="s.status" @change="setSessionStatus(s, ($event.target as HTMLSelectElement).value as CourseSession['status'])">
-                <option value="open">Mở</option><option value="full">Đủ chỗ</option><option value="closed">Đóng</option>
-              </select>
-            </li>
-          </ul>
-          <div class="pe-session-form">
-            <input v-model="sessionForm.startsOn" type="date" aria-label="Ngày khai giảng" />
-            <select v-model="sessionForm.format"><option value="online">Online</option><option value="offline">Offline</option><option value="hybrid">Kết hợp</option></select>
-            <input v-model="sessionForm.location" placeholder="Địa điểm" />
-            <input v-model="sessionForm.seats" type="number" min="1" placeholder="Số chỗ" />
-            <input v-model="sessionForm.priceVnd" type="number" min="0" placeholder="Học phí (VND, để trống = liên hệ)" />
-            <button type="button" class="button button-outline" :disabled="!sessionForm.startsOn" @click="addSession">Thêm lịch</button>
+      <aside class="ce-side">
+        <details class="ce-card" open>
+          <summary>Xuất bản</summary>
+          <div class="ce-card-body">
+            <p class="ce-muted ce-small">
+              <template v-if="!post">Bài chưa được tạo. Bấm <strong>Tạo bản nháp</strong> hoặc <strong>Đăng ▾</strong>.</template>
+              <template v-else-if="status === 'scheduled'">{{ scheduledText }}.</template>
+              <template v-else-if="status === 'live'">Đang hiện trên web từ {{ dateTime(post.publishedAt) }}.</template>
+              <template v-else-if="status === 'archived'">Đã lưu trữ — không hiện trên web.</template>
+              <template v-else>Bản nháp — chỉ người biên tập thấy.</template>
+            </p>
+            <label class="ce-check"><input v-model="isFeatured" type="checkbox" /> Nổi bật (trang chủ)</label>
+            <button v-if="post" type="button" class="btn-outline danger" :disabled="busy" @click="remove">Xoá bài</button>
           </div>
-        </div>
+        </details>
+
+        <details class="ce-card" open>
+          <summary>Ảnh bìa</summary>
+          <div class="ce-card-body">
+            <img v-if="coverUrl" :src="coverUrl" alt="" class="ce-cover" />
+            <div class="ce-toolbar-row">
+              <button type="button" class="btn-outline" @click="picker = { target: 'cover' }">{{ coverUrl ? 'Đổi ảnh' : 'Chọn ảnh bìa' }}</button>
+              <button v-if="coverMediaId" type="button" class="ce-link danger" @click="coverMediaId = null">Bỏ ảnh bìa</button>
+            </div>
+            <label class="ce-field">Mô tả ảnh bìa <input v-model="coverImageAlt" class="ce-input" maxlength="200" /></label>
+          </div>
+        </details>
+
+        <details class="ce-card">
+          <summary>Phân loại</summary>
+          <div class="ce-card-body">
+            <label class="ce-field">Nhãn <input v-model="label" class="ce-input" maxlength="40" placeholder="HƯỚNG DẪN, BẢO MẬT…" /></label>
+            <label class="ce-field">Chủ đề
+              <select v-model="topicId" class="ce-input"><option :value="null">— Không —</option><option v-for="t in topics" :key="t.id" :value="t.id">{{ t.name }}{{ t.isActive ? '' : ' (đang tắt)' }}</option></select>
+            </label>
+            <label v-if="canHaveParent" class="ce-field">Thuộc trang (hạng mục con)
+              <select v-model="parentId" class="ce-input"><option :value="null">— Là trang chính —</option><option v-for="p in parents" :key="p.id" :value="p.id">{{ p.title }}</option></select>
+            </label>
+            <label class="ce-field">Ý chính <small>Mỗi dòng một ý, tối đa 10.</small>
+              <textarea v-model="keyPoints" class="ce-input" rows="3" />
+            </label>
+            <label class="ce-field">Thứ tự <input v-model.number="sortOrder" class="ce-input" type="number" /></label>
+          </div>
+        </details>
+
+        <details class="ce-card">
+          <summary>SEO <small>{{ seoTitle || seoDescription ? 'đã tuỳ chỉnh' : 'dùng mặc định' }}</small></summary>
+          <div class="ce-card-body">
+            <div class="ce-serp" aria-label="Xem trước kết quả tìm kiếm">
+              <span class="ce-serp-url">{{ seoPath }}</span>
+              <span class="ce-serp-title" :class="{ fallback: !seoTitle.trim() }">{{ seoTitleShown }}</span>
+              <span class="ce-serp-desc" :class="{ fallback: !seoDescription.trim() }">{{ seoDescShown }}</span>
+            </div>
+            <label class="ce-field">
+              <span class="ce-counter-row">Tiêu đề SEO <em :class="{ over: seoTitle.length > SEO_TITLE_MAX }">{{ seoTitle.length }}/{{ SEO_TITLE_MAX }}</em></span>
+              <input v-model="seoTitle" class="ce-input" maxlength="70" :placeholder="title" />
+            </label>
+            <label class="ce-field">
+              <span class="ce-counter-row">Mô tả SEO <em :class="{ over: seoDescription.length > SEO_DESC_MAX }">{{ seoDescription.length }}/{{ SEO_DESC_MAX }}</em></span>
+              <textarea v-model="seoDescription" class="ce-input" rows="3" maxlength="160" :placeholder="excerpt" />
+            </label>
+          </div>
+        </details>
+
+        <details v-if="post" class="ce-card">
+          <summary>Lịch sử phiên bản <small>{{ revisions.length }}</small></summary>
+          <div class="ce-card-body">
+            <ol class="ce-timeline">
+              <li v-for="(rev, i) in revisions" :key="rev.id" :class="{ current: i === 0 }">
+                <span class="ce-timeline-dot" aria-hidden="true" />
+                <div>
+                  <strong>{{ dateTime(rev.savedAt) }}</strong>
+                  <span class="ce-muted">{{ rev.title }}</span>
+                </div>
+                <em v-if="i === 0" class="ce-muted">hiện tại</em>
+                <button v-else type="button" class="ce-link" :disabled="busy" @click="restore(rev)">Khôi phục</button>
+              </li>
+            </ol>
+          </div>
+        </details>
+
+        <details v-if="post && type === 'training'" class="ce-card" open>
+          <summary>Lịch khai giảng <small>{{ sessions.length }}</small></summary>
+          <div class="ce-card-body">
+            <ul class="ce-sessions">
+              <li v-for="s in sessions" :key="s.id">
+                <span>{{ s.startsOn }} · {{ s.format }}{{ s.location ? ` · ${s.location}` : '' }}{{ s.seats ? ` · ${s.seats} chỗ` : '' }}</span>
+                <select class="ce-input ce-input-sm" :value="s.status" aria-label="Trạng thái lịch" @change="setSessionStatus(s, ($event.target as HTMLSelectElement).value as CourseSession['status'])">
+                  <option value="open">Mở</option><option value="full">Đủ chỗ</option><option value="closed">Đóng</option>
+                </select>
+              </li>
+            </ul>
+            <div class="ce-session-form">
+              <input v-model="sessionForm.startsOn" class="ce-input" type="date" aria-label="Ngày khai giảng" />
+              <select v-model="sessionForm.format" class="ce-input" aria-label="Hình thức"><option value="online">Online</option><option value="offline">Offline</option><option value="hybrid">Kết hợp</option></select>
+              <input v-model="sessionForm.location" class="ce-input" placeholder="Địa điểm" />
+              <input v-model="sessionForm.seats" class="ce-input" type="number" min="1" placeholder="Số chỗ" />
+              <input v-model="sessionForm.priceVnd" class="ce-input" type="number" min="0" placeholder="Học phí (VND, trống = liên hệ)" />
+              <button type="button" class="btn-outline" :disabled="!sessionForm.startsOn" @click="addSession">Thêm lịch</button>
+            </div>
+          </div>
+        </details>
       </aside>
     </div>
 
-    <section class="pe-preview">
-      <h3>Xem trước</h3>
-      <article class="article-detail">
-        <h1 class="article-detail-title">{{ title }}</h1>
-        <p v-if="excerpt" class="article-lead">{{ excerpt }}</p>
-        <ContentBlocks :blocks="previewBlocks" :media="previewMedia" />
-      </article>
-    </section>
-
-    <div v-if="picker" class="pe-modal" role="dialog" aria-modal="true" aria-label="Chọn ảnh" @click.self="picker = null">
-      <div class="pe-modal-body">
-        <header class="pe-head"><h3>Chọn ảnh</h3><button type="button" class="button button-outline" @click="picker = null">Đóng</button></header>
-        <MediaLibrary pick @picked="onPicked" @loaded="onMediaLoaded" />
-      </div>
-    </div>
+    <MediaPickerDrawer v-if="picker" :title="picker.target === 'cover' ? 'Chọn ảnh bìa' : 'Chọn ảnh cho khối'"
+      @picked="onPicked" @loaded="onMediaLoaded" @close="picker = null" />
   </section>
 </template>
 
 <style scoped>
-.post-editor { display: grid; gap: 1rem; }
-.pe-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
-.pe-head h2, .pe-head h3 { margin: .25rem 0; }
-.pe-error, .pe-ok { margin: 0; padding: .75rem 1rem; border-radius: 10px; font-size: .9rem; display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
-.pe-error { background: rgba(220, 38, 38, .1); color: #b91c1c; }
-.pe-ok { background: rgba(22, 163, 74, .1); color: #15803d; }
-.pe-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 1rem; align-items: start; }
-@media (max-width: 960px) { .pe-grid { grid-template-columns: 1fr; } }
-.pe-main, .pe-fields, .pe-side, .pe-card { display: grid; gap: .6rem; }
-.pe-card { padding: .9rem; border: 1px solid rgba(127, 127, 127, .25); border-radius: 12px; background: rgba(255, 255, 255, .7); }
-.pe-card h3 { margin: 0; font-size: 1rem; }
-.post-editor label { display: grid; gap: .25rem; font-size: .85rem; font-weight: 600; }
-.post-editor input, .post-editor textarea, .post-editor select { padding: .5rem .65rem; border: 1px solid rgba(127, 127, 127, .35); border-radius: 8px; font: inherit; font-weight: 400; background: #fff; }
-.pe-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .6rem; }
-.pe-slug { display: flex; gap: .5rem; align-items: flex-end; }
-.pe-slug label { flex: 1; }
-.pe-check { display: flex !important; grid-auto-flow: column; align-items: center; gap: .4rem; }
-.pe-cover { width: 100%; border-radius: 8px; }
-.pe-danger { border: 0; background: transparent; color: #b91c1c; cursor: pointer; text-align: left; padding: .25rem 0; }
-.pe-link { border: 0; background: transparent; color: #0066cc; cursor: pointer; padding: 0; text-align: left; }
-.pe-dirty { color: #b45309; }
-.pe-revisions, .pe-sessions { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; font-size: .82rem; max-height: 260px; overflow: auto; }
-.pe-revisions li, .pe-sessions li { display: flex; justify-content: space-between; gap: .5rem; align-items: center; }
-.pe-session-form { display: grid; gap: .4rem; }
-.pe-preview { padding: 1rem; border: 1px dashed rgba(127, 127, 127, .4); border-radius: 12px; }
-.pe-modal { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 1rem; background: rgba(7, 14, 36, .55); }
-.pe-modal-body { width: min(960px, 100%); max-height: 90vh; overflow: auto; padding: 1rem; border-radius: 14px; background: #fff; }
+.post-editor { display: grid; gap: 16px; }
+.ce-bar { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 12px; border: 1px solid var(--adm-line); border-radius: 22px; background: var(--adm-canvas); box-shadow: 0 8px 20px rgba(11, 26, 56, .05); }
+.ce-back { padding: 8px 12px; }
+.ce-bar-state { display: flex; align-items: center; gap: 10px; flex: 1 1 260px; min-width: 0; }
+.ce-bar-type { font: 700 12px var(--font-heading); letter-spacing: .08em; text-transform: uppercase; color: var(--adm-ink-3); }
+.ce-save-state { font-size: 13px; color: var(--adm-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ce-save-state.warn { color: var(--adm-warning-ink); font-weight: 600; }
+.ce-modes { display: flex; gap: 4px; }
+.ce-modes .chip { padding: 6px 12px; }
+.ce-bar-actions { display: flex; gap: 8px; align-items: center; }
+.ce-bar-actions summary.btn-primary { display: inline-block; }
+.ce-menu-schedule { padding: 4px 12px; }
+
+.ce-msg { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; }
+.ce-msg > span { flex: 1 1 280px; }
+.ce-draft-offer { padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--adm-warning) 12%, #fff); color: var(--adm-warning-ink); font-size: 14px; }
+
+/* Bố cục 3 chế độ bằng grid-template-areas: thẻ bên phải tụt xuống dưới cột soạn khi chia đôi. */
+.ce-layout { display: grid; gap: 20px; align-items: start; grid-template-columns: minmax(0, 1fr) 340px; grid-template-areas: 'main side'; }
+.mode-split .ce-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'main preview' 'side preview'; }
+.mode-preview .ce-layout { grid-template-columns: minmax(0, 1fr) 340px; grid-template-areas: 'preview side'; }
+.ce-main { grid-area: main; display: grid; gap: 14px; min-width: 0; }
+.ce-side { grid-area: side; display: grid; gap: 12px; min-width: 0; }
+.mode-split .ce-side { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); align-items: start; }
+.ce-preview { grid-area: preview; position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow: auto; padding: 16px 20px; border: 1px solid var(--adm-line); border-radius: 22px; background: #fff; }
+.mode-preview .ce-preview { position: static; max-height: none; }
+.ce-preview-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.ce-preview-body { padding-bottom: 8px; }
+.ce-preview-cover { width: 100%; max-height: 320px; object-fit: cover; border-radius: 16px; margin-bottom: 16px; }
+
+.ce-paper { display: grid; gap: 14px; padding: 20px; border: 1px solid var(--adm-line); border-radius: 22px; background: #fff; }
+.ce-title { width: 100%; box-sizing: border-box; resize: none; overflow: hidden; field-sizing: content; min-height: 1.3em; border: 0; border-bottom: 2px solid transparent; padding: 4px 0; background: transparent; font: 800 clamp(24px, 2.6vw, 32px)/1.2 var(--font-heading); color: var(--adm-ink); }
+.ce-title:focus { outline: none; border-bottom-color: var(--adm-accent); }
+.ce-title::placeholder { color: #c4ccd8; }
+.ce-slug { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ce-slug .ce-input { flex: 1 1 220px; width: auto; padding: 7px 10px; font-size: 13px; }
+.ce-slug .ce-hint { flex-basis: 100%; }
+.ce-slug-prefix { font-size: 13px; color: var(--adm-ink-3); }
+.ce-section-title { margin: 6px 0 0; font: 800 18px var(--font-heading); color: var(--adm-ink); }
+.ce-small { margin: 0; font-size: 13px; line-height: 1.5; }
+.ce-cover { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 12px; }
+.ce-input-sm { width: auto; padding: 5px 8px; font-size: 13px; }
+
+.ce-serp { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--adm-line); border-radius: 12px; background: #fdfcf9; font-family: arial, sans-serif; }
+.ce-serp-url { font-size: 12px; color: #202124; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ce-serp-title { font-size: 18px; line-height: 1.3; color: #1a0dab; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ce-serp-desc { font-size: 13px; line-height: 1.45; color: #4d5156; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ce-serp .fallback { opacity: .55; }
+.ce-counter-row { display: flex; justify-content: space-between; }
+.ce-counter-row em { font-style: normal; font-weight: 500; color: var(--adm-ink-3); }
+.ce-counter-row em.over { color: var(--adm-critical); font-weight: 700; }
+
+.ce-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; max-height: 320px; overflow: auto; }
+.ce-timeline li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 10px; align-items: start; font-size: 13px; }
+.ce-timeline li div { display: grid; gap: 2px; min-width: 0; }
+.ce-timeline li div span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ce-timeline-dot { width: 10px; height: 10px; margin-top: 4px; border-radius: 50%; border: 2px solid var(--adm-axis); background: #fff; }
+.ce-timeline li.current .ce-timeline-dot { border-color: var(--adm-good); background: var(--adm-good); }
+.ce-timeline em { font-style: normal; font-size: 12px; }
+.ce-sessions { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 13px; }
+.ce-sessions li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ce-session-form { display: grid; gap: 8px; }
+
+@media (max-width: 1100px) {
+  .ce-layout, .mode-split .ce-layout, .mode-preview .ce-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'main' 'preview' 'side'; }
+  .mode-split .ce-side { grid-template-columns: minmax(0, 1fr); }
+  .ce-preview { position: static; max-height: none; }
+}
+@media (max-width: 640px) {
+  .ce-bar { border-radius: 16px; gap: 8px; }
+  .ce-bar-type { display: none; }
+  .ce-bar-state { flex-basis: 100%; }
+  .ce-modes { order: 3; flex-basis: 100%; }
+  .ce-bar-actions { margin-left: auto; }
+  .ce-paper { padding: 14px; }
+}
 </style>
