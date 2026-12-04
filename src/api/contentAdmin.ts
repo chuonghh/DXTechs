@@ -6,6 +6,17 @@ import type { ContentBlock, PostType } from './content'
 
 export type PostStatus = 'draft' | 'published' | 'archived'
 
+/** Bộ lọc danh sách: ngoài 3 trạng thái thật còn 2 giá trị ảo — scheduled (đã đăng, chưa tới giờ), live (đang hiện trên web). */
+export type PostStatusFilter = PostStatus | 'scheduled' | 'live'
+
+export interface AdminContentSummary {
+  draft: number
+  scheduled: number
+  live: number
+  archived: number
+  leadsNew: number
+}
+
 export interface AdminPostRow {
   id: string
   type: PostType
@@ -151,7 +162,9 @@ const base = '/admin/content'
 const ifMatch = (version: number) => ({ headers: { 'If-Match': `"${version}"` } })
 
 export const contentAdmin = {
-  listPosts: (query: { type?: PostType; status?: PostStatus; topicId?: string; q?: string; cursor?: string; limit?: number }) =>
+  /** Số liệu cho badge/thẻ (CT-UI). Server cũ chưa có endpoint ⇒ 404 — giao diện tự ẩn số liệu. */
+  summary: () => api.get<AdminContentSummary>(`${base}/summary`),
+  listPosts: (query: { type?: PostType; status?: PostStatusFilter; topicId?: string; q?: string; cursor?: string; limit?: number }) =>
     api.get<AdminPostPage>(`${base}/posts`, { query: { ...query } }),
   getPost: (id: string) => api.get<AdminPost>(`${base}/posts/${id}`),
   createPost: (type: PostType, slug: string, content: PostInput) => api.post<AdminPost>(`${base}/posts`, { type, slug, content }),

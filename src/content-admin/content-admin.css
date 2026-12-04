@@ -1,0 +1,49 @@
+/* Giao diện biên tập nội dung (CT-UI) — bổ sung cho admin.css, KHÔNG sửa lớp cũ của trang bán hàng.
+   Mọi lớp mới tiền tố ce- và nằm dưới .adm. */
+.adm .ce-input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--adm-line); border-radius: 12px; background: #fff; color: var(--adm-ink); font: 14px/1.45 var(--font-body); transition: border-color .15s, box-shadow .15s; }
+.adm textarea.ce-input { resize: vertical; field-sizing: content; min-height: 4.5em; }
+.adm .ce-input:focus { outline: none; border-color: var(--adm-accent); box-shadow: 0 0 0 3px var(--adm-accent-wash); }
+.adm .ce-input:disabled { background: #f6f4ef; color: var(--adm-ink-3); }
+.adm .ce-field { display: grid; gap: 6px; font: 600 13px var(--font-body); color: var(--adm-ink-2); }
+.adm .ce-field > small, .adm .ce-hint { font: 400 12px/1.45 var(--font-body); color: var(--adm-ink-3); }
+.adm .ce-check { display: flex; align-items: center; gap: 8px; font: 500 14px var(--font-body); color: var(--adm-ink); cursor: pointer; }
+.adm .ce-check input { width: 16px; height: 16px; accent-color: var(--adm-navy); }
+.adm .ce-icon-btn { width: 34px; height: 34px; display: inline-grid; place-items: center; border-radius: 50%; border: 1px solid var(--adm-line); background: #fff; color: var(--adm-ink-2); cursor: pointer; font-size: 14px; transition: background .15s, border-color .15s; }
+.adm .ce-icon-btn:hover:not(:disabled) { border-color: var(--adm-ink-3); color: var(--adm-ink); }
+.adm .ce-icon-btn:disabled { opacity: .35; cursor: default; }
+.adm .ce-icon-btn.danger:hover:not(:disabled) { border-color: var(--adm-critical); color: var(--adm-critical); }
+.adm .ce-icon-btn:focus-visible, .adm .ce-link:focus-visible, .adm summary:focus-visible { outline: 2px solid var(--adm-accent); outline-offset: 2px; }
+.adm .ce-link { border: 0; padding: 0; background: none; color: var(--adm-accent); font: 600 13px var(--font-body); cursor: pointer; text-decoration: none; }
+.adm .ce-link.danger { color: var(--adm-critical); }
+.adm .ce-link:disabled { opacity: .45; cursor: default; }
+.adm .ce-muted { color: var(--adm-ink-3); }
+.adm .ce-toolbar-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+/* Thẻ gập được (cột phải trình soạn) — <details> gốc: bàn phím, trình đọc màn hình hoạt động sẵn. */
+.adm .ce-card { background: #fff; border: 1px solid var(--adm-line); border-radius: 18px; }
+.adm .ce-card > summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 14px 16px; cursor: pointer; font: 700 15px var(--font-heading); color: var(--adm-ink); border-radius: 18px; }
+.adm .ce-card > summary::-webkit-details-marker { display: none; }
+.adm .ce-card > summary::after { content: '▾'; font-size: 12px; color: var(--adm-ink-3); transition: transform .2s; }
+.adm .ce-card:not([open]) > summary::after { transform: rotate(-90deg); }
+.adm .ce-card > summary small { margin-left: auto; font: 600 12px var(--font-body); color: var(--adm-ink-3); }
+.adm .ce-card-body { display: grid; gap: 12px; padding: 0 16px 16px; }
+
+/* Menu thả xuống (<details>) — "Đăng ▾", "+ Bài mới". */
+.adm .ce-menu { position: relative; }
+.adm .ce-menu > summary { list-style: none; }
+.adm .ce-menu > summary::-webkit-details-marker { display: none; }
+.adm .ce-menu-panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 40; min-width: 260px; display: grid; gap: 4px; padding: 8px; border: 1px solid var(--adm-line); border-radius: 16px; background: #fff; box-shadow: 0 18px 40px rgba(11, 26, 56, .16); animation: adm-rise .2s cubic-bezier(.2, .8, .2, 1) both; }
+.adm .ce-menu-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border: 0; border-radius: 10px; background: transparent; color: var(--adm-ink); font: 500 14px var(--font-body); text-align: left; cursor: pointer; }
+.adm .ce-menu-item:hover:not(:disabled), .adm .ce-menu-item:focus-visible { background: var(--adm-accent-wash); outline: none; }
+.adm .ce-menu-item:disabled { opacity: .45; cursor: default; }
+.adm .ce-menu-item.danger { color: var(--adm-critical); }
+.adm .ce-menu-sep { height: 1px; margin: 4px 6px; background: var(--adm-line); }
+
+/* Ngăn kéo bên phải (chọn ảnh, chi tiết lead) — cùng hình thức OrderDrawer. */
+.adm .ce-drawer-backdrop { position: fixed; inset: 0; z-index: 1200; display: flex; justify-content: flex-end; background: rgba(11, 26, 56, .38); }
+.adm .ce-drawer { width: min(560px, 100%); height: 100%; box-sizing: border-box; overflow-y: auto; display: grid; gap: 18px; align-content: start; padding: 24px; background: var(--adm-canvas); box-shadow: -20px 0 50px rgba(11, 26, 56, .2); outline: none; animation: ce-slide .28s cubic-bezier(.2, .8, .2, 1) both; }
+.adm .ce-drawer.wide { width: min(980px, 100%); }
+.adm .ce-drawer-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.adm .ce-drawer-head h2 { margin: 8px 0 0; font: 800 24px var(--font-heading); color: var(--adm-ink); }
+@keyframes ce-slide { from { transform: translateX(40px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .adm .ce-drawer, .adm .ce-menu-panel { animation: none; } }
