@@ -1,18 +1,32 @@
 <script setup lang="ts">
-// Thư viện ảnh (CT-C2). Chế độ "pick": bấm ảnh để chọn (khối ảnh, ảnh bìa). Server tự xoá EXIF/GPS, chống tải trùng,
-// chặn xoá ảnh đang được bài dùng (409).
+// Thư viện ảnh (CT-C2, giao diện CT-UI). Chế độ "pick": bấm ảnh để chọn (khối ảnh, ảnh bìa). Server tự xoá EXIF/GPS,
+// chống tải trùng, chặn xoá ảnh đang được bài dùng (409). CT-UI: kéo-thả tệp để tải lên, sao chép URL, xác nhận xoá bằng hộp thoại.
 import { onMounted, ref } from 'vue'
 import { ApiError, contentAdmin, type MediaItem } from '../api'
+import { askConfirm } from './confirm'
+import { dateTime, kb } from './meta'
 
 const props = defineProps<{ pick?: boolean }>()
 const emit = defineEmits<{ picked: [item: MediaItem]; loaded: [items: MediaItem[]] }>()
+
+const MAX_BYTES = 5 * 1024 * 1024
+const ACCEPT = ['image/jpeg', 'image/png', 'image/webp']
 
 const items = ref<MediaItem[]>([])
 const cursor = ref<string | null>(null)
 const loading = ref(false)
 const uploading = ref(false)
 const message = ref('')
+const failed = ref(false)
 const alt = ref('')
+const dragOver = ref(false)
+const copiedId = ref<string | null>(null)
+const fileInput = ref<HTMLInputElement | null>(null)
+
+function say(text: string, isError = false) {
+  message.value = text
+  failed.value = isError
+}
 
 async function load(more = false) {
   loading.value = true
@@ -22,47 +36,71 @@ async function load(more = false) {
     cursor.value = page.nextCursor
     emit('loaded', items.value)
   } catch (e) {
-    message.value = e instanceof ApiError ? e.message : 'Không tải được thư viện ảnh.'
+    say(e instanceof ApiError ? e.message : 'Không tải được thư viện ảnh.', true)
   } finally {
     loading.value = false
   }
 }
 
-async function upload(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file) return
-  if (file.size > 5 * 1024 * 1024) {
-    message.value = 'Ảnh tối đa 5 MB.'
-    return
-  }
+async function upload(file: File) {
+  if (!ACCEPT.includes(file.type)) return say('Chỉ nhận ảnh JPEG, PNG hoặc WebP.', true)
+  if (file.size > MAX_BYTES) return say('Ảnh tối đa 5 MB.', true)
   uploading.value = true
-  message.value = ''
+  say('')
   try {
     const item = await contentAdmin.uploadMedia(file, alt.value.trim() || undefined)
-    message.value = item.duplicate
+    say(item.duplicate
       ? 'Ảnh này đã có trong thư viện — dùng lại ảnh cũ.'
-      : `Đã tải ảnh ${item.width}×${item.height}${item.metadataBytesRemoved ? ` (đã xoá ${item.metadataBytesRemoved} byte thông tin máy ảnh/vị trí)` : ''}.`
+      : `Đã tải ảnh ${item.width}×${item.height}${item.metadataBytesRemoved ? ` (đã xoá ${item.metadataBytesRemoved} byte thông tin máy ảnh/vị trí)` : ''}.`)
     items.value = [item, ...items.value.filter((m) => m.id !== item.id)]
     alt.value = ''
     emit('loaded', items.value)
     if (props.pick) emit('picked', item)
   } catch (e) {
-    message.value = e instanceof ApiError ? e.message : 'Tải ảnh thất bại.'
+    say(e instanceof ApiError ? e.message : 'Tải ảnh thất bại.', true)
   } finally {
     uploading.value = false
   }
 }
 
+function onFileChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file) void upload(file)
+}
+
+function onDrop(event: DragEvent) {
+  dragOver.value = false
+  const file = event.dataTransfer?.files?.[0]
+  if (file && !uploading.value) void upload(file)
+}
+
+async function copyUrl(item: MediaItem) {
+  try {
+    await navigator.clipboard.writeText(new URL(item.url, window.location.origin).href)
+    copiedId.value = item.id
+    setTimeout(() => { if (copiedId.value === item.id) copiedId.value = null }, 1500)
+  } catch {
+    say('Trình duyệt chặn sao chép.', true)
+  }
+}
+
 async function remove(item: MediaItem) {
-  if (!confirm('Xoá ảnh này khỏi thư viện?')) return
+  const ok = await askConfirm({
+    title: 'Xoá ảnh khỏi thư viện?',
+    message: 'Ảnh đang được bài viết dùng sẽ không xoá được — gỡ khỏi bài trước.',
+    confirmLabel: 'Xoá ảnh',
+    danger: true,
+  })
+  if (!ok) return
   try {
     await contentAdmin.deleteMedia(item.id)
     items.value = items.value.filter((m) => m.id !== item.id)
     emit('loaded', items.value)
+    say('Đã xoá ảnh.')
   } catch (e) {
-    message.value = e instanceof ApiError && e.status === 409 ? 'Ảnh đang được bài viết dùng — gỡ khỏi bài trước khi xoá.' : 'Xoá ảnh thất bại.'
+    say(e instanceof ApiError && e.status === 409 ? 'Ảnh đang được bài viết dùng — gỡ khỏi bài trước khi xoá.' : 'Xoá ảnh thất bại.', true)
   }
 }
 
@@ -71,42 +109,61 @@ onMounted(() => void load())
 
 <template>
   <section class="media-library">
-    <div class="ml-upload">
-      <input v-model="alt" maxlength="200" placeholder="Mô tả ảnh mặc định (tuỳ chọn)" />
-      <label class="button button-primary ml-upload-btn">
-        {{ uploading ? 'Đang tải…' : 'Tải ảnh lên' }}
-        <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="uploading" hidden @change="upload" />
-      </label>
+    <div class="ml-drop" :class="{ over: dragOver, busy: uploading }"
+      @dragover.prevent="dragOver = true" @dragleave="dragOver = false" @drop.prevent="onDrop">
+      <div class="ml-drop-copy">
+        <strong>{{ uploading ? 'Đang tải ảnh…' : 'Kéo ảnh vào đây để tải lên' }}</strong>
+        <small>JPEG, PNG, WebP · tối đa 5 MB và 6000×6000 px. Thông tin máy ảnh/vị trí (EXIF) được xoá tự động — ảnh điện thoại nên xoay đúng chiều trước.</small>
+      </div>
+      <input v-model="alt" class="ce-input" maxlength="200" placeholder="Mô tả ảnh mặc định (tuỳ chọn)" aria-label="Mô tả ảnh mặc định" />
+      <button type="button" class="btn-primary" :disabled="uploading" @click="fileInput?.click()">Chọn tệp…</button>
+      <input ref="fileInput" type="file" :accept="ACCEPT.join(',')" hidden @change="onFileChange" />
     </div>
-    <p class="ml-note">JPEG, PNG, WebP · tối đa 5 MB và 6000×6000 px. Ảnh điện thoại: xoay đúng chiều trước khi tải (thông tin xoay bị xoá cùng EXIF).</p>
-    <p v-if="message" class="ml-message" role="status">{{ message }}</p>
+    <p v-if="message" :class="failed ? 'adm-alert' : 'adm-ok'" role="status">{{ message }}</p>
 
-    <div class="ml-grid">
-      <figure v-for="item in items" :key="item.id" class="ml-item" :class="{ 'ml-pickable': pick }" @click="pick && emit('picked', item)">
-        <img :src="item.url" :alt="item.altDefault ?? ''" loading="lazy" />
+    <div class="ml-grid" :class="{ refetch: loading && items.length }">
+      <figure v-for="(item, i) in items" :key="item.id" class="ml-item rise" :style="{ '--d': `${Math.min(i, 12) * 25}ms` }">
+        <button v-if="pick" type="button" class="ml-thumb" :aria-label="`Chọn ảnh ${item.altDefault ?? `${item.width}×${item.height}`}`" @click="emit('picked', item)">
+          <img :src="item.url" :alt="item.altDefault ?? ''" loading="lazy" />
+        </button>
+        <div v-else class="ml-thumb"><img :src="item.url" :alt="item.altDefault ?? ''" loading="lazy" /></div>
         <figcaption>
-          <span>{{ item.width }}×{{ item.height }} · {{ Math.round(item.bytes / 1024) }} KB</span>
-          <button v-if="!pick" type="button" @click.stop="remove(item)">Xoá</button>
+          <span class="ml-alt" :title="item.altDefault ?? ''">{{ item.altDefault || 'Chưa có mô tả' }}</span>
+          <span class="ce-muted mono">{{ item.width }}×{{ item.height }} · {{ kb(item.bytes) }}</span>
+          <span class="ce-muted">{{ dateTime(item.createdAt) }}</span>
+          <span v-if="!pick" class="ml-actions">
+            <button type="button" class="ce-link" @click="copyUrl(item)">{{ copiedId === item.id ? 'Đã chép ✓' : 'Chép URL' }}</button>
+            <button type="button" class="ce-link danger" @click="remove(item)">Xoá</button>
+          </span>
         </figcaption>
       </figure>
     </div>
-    <p v-if="!items.length && !loading" class="ml-note">Chưa có ảnh nào.</p>
-    <button v-if="cursor" type="button" class="button button-outline" :disabled="loading" @click="load(true)">Tải thêm</button>
+    <p v-if="!items.length && !loading" class="ce-muted ml-empty">Chưa có ảnh nào — kéo ảnh đầu tiên vào khung phía trên.</p>
+    <button v-if="cursor" type="button" class="btn-outline ml-more" :disabled="loading" @click="load(true)">{{ loading ? 'Đang tải…' : 'Tải thêm' }}</button>
   </section>
 </template>
 
 <style scoped>
-.media-library { display: grid; gap: .75rem; }
-.ml-upload { display: flex; gap: .5rem; flex-wrap: wrap; }
-.ml-upload input { flex: 1 1 220px; padding: .5rem .65rem; border: 1px solid rgba(127, 127, 127, .35); border-radius: 8px; font: inherit; }
-.ml-upload-btn { cursor: pointer; }
-.ml-note { margin: 0; font-size: .82rem; opacity: .7; }
-.ml-message { margin: 0; padding: .5rem .75rem; border-radius: 8px; background: rgba(0, 102, 204, .08); font-size: .88rem; }
-.ml-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .75rem; }
-.ml-item { margin: 0; border: 1px solid rgba(127, 127, 127, .25); border-radius: 10px; overflow: hidden; background: #fff; }
-.ml-item img { display: block; width: 100%; height: 110px; object-fit: cover; }
-.ml-item figcaption { display: flex; justify-content: space-between; align-items: center; padding: .35rem .5rem; font-size: .75rem; }
-.ml-item figcaption button { border: 0; background: transparent; color: #b91c1c; cursor: pointer; font-size: .75rem; }
-.ml-pickable { cursor: pointer; }
-.ml-pickable:hover { outline: 2px solid #0066cc; }
+.media-library { display: grid; gap: 16px; }
+.ml-drop { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 280px) auto; gap: 12px; align-items: center; padding: 18px 20px; border: 2px dashed var(--adm-axis); border-radius: 22px; background: #fff; transition: border-color .15s, background .15s; }
+.ml-drop.over { border-color: var(--adm-accent); background: var(--adm-accent-wash); }
+.ml-drop.busy { opacity: .7; }
+.ml-drop-copy { display: grid; gap: 4px; }
+.ml-drop-copy strong { font: 700 15px var(--font-heading); color: var(--adm-ink); }
+.ml-drop-copy small { font-size: 12px; color: var(--adm-ink-3); line-height: 1.45; }
+.ml-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; transition: opacity .2s; }
+.ml-grid.refetch { opacity: .6; }
+.ml-item { margin: 0; display: grid; border: 1px solid var(--adm-line); border-radius: 18px; overflow: hidden; background: #fff; transition: box-shadow .2s, transform .2s; }
+.ml-item:hover { box-shadow: 0 10px 24px rgba(11, 26, 56, .08); }
+.ml-thumb { display: block; width: 100%; padding: 0; border: 0; background: #f3f1ec; cursor: default; }
+button.ml-thumb { cursor: pointer; }
+button.ml-thumb:hover img, button.ml-thumb:focus-visible img { transform: scale(1.03); }
+button.ml-thumb:focus-visible { outline: 3px solid var(--adm-accent); outline-offset: -3px; }
+.ml-thumb img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; transition: transform .25s; }
+.ml-item figcaption { display: grid; gap: 3px; padding: 10px 12px 12px; font-size: 12px; }
+.ml-alt { font-weight: 600; font-size: 13px; color: var(--adm-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ml-actions { display: flex; gap: 14px; margin-top: 4px; }
+.ml-empty { margin: 0; text-align: center; padding: 24px; }
+.ml-more { justify-self: center; }
+@media (max-width: 760px) { .ml-drop { grid-template-columns: 1fr; } }
 </style>

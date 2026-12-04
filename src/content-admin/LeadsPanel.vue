@@ -1,16 +1,27 @@
 <script setup lang="ts">
-// Hàng chờ đăng ký tư vấn / khoá học (CT-C2). Lead quá 24 tháng được server ẩn danh hoá (không còn tên, liên hệ).
+// Hàng chờ đăng ký tư vấn / khoá học (CT-C2, giao diện CT-UI): bảng + chip lọc, bấm dòng mở ngăn kéo chi tiết.
+// Lead quá 24 tháng được server ẩn danh hoá (không còn tên, liên hệ).
 import { onMounted, ref, watch } from 'vue'
 import { ApiError, contentAdmin, type AdminLead, type LeadStatus } from '../api'
+import ContentStatusPill from './ContentStatusPill.vue'
+import LeadDrawer from './LeadDrawer.vue'
+import { LEAD_STATUS, relative, dateTime } from './meta'
+
+const emit = defineEmits<{ changed: [] }>()
 
 const status = ref<LeadStatus | ''>('new')
 const items = ref<AdminLead[]>([])
 const cursor = ref<string | null>(null)
 const loading = ref(false)
 const error = ref('')
-const notes = ref<Record<string, string>>({})
+const openId = ref<string | null>(null)
 
-const STATUS_LABELS: Record<LeadStatus, string> = { new: 'Mới', contacted: 'Đã liên hệ', closed: 'Đã xong' }
+const FILTERS: { id: LeadStatus | ''; label: string }[] = [
+  { id: 'new', label: 'Mới' },
+  { id: 'contacted', label: 'Đã liên hệ' },
+  { id: 'closed', label: 'Đã xong' },
+  { id: '', label: 'Tất cả' },
+]
 
 async function load(more = false) {
   loading.value = true
@@ -26,15 +37,12 @@ async function load(more = false) {
   }
 }
 
-async function update(lead: AdminLead, next: LeadStatus) {
-  try {
-    const saved = await contentAdmin.updateLead(lead.id, next, notes.value[lead.id])
-    items.value = items.value.map((l) => (l.id === saved.id ? { ...saved, postTitle: l.postTitle } : l))
-    notes.value[lead.id] = ''
-  } catch (e) {
-    error.value = e instanceof ApiError ? e.message : 'Cập nhật thất bại.'
-  }
+function onUpdated(saved: AdminLead) {
+  items.value = items.value.map((l) => (l.id === saved.id ? { ...saved, postTitle: l.postTitle } : l))
+  emit('changed')
 }
+
+const contact = (l: AdminLead) => (l.anonymized ? 'Đã ẩn danh' : [l.phone, l.email].filter(Boolean).join(' · ') || '—')
 
 watch(status, () => void load())
 onMounted(() => void load())
@@ -42,52 +50,58 @@ onMounted(() => void load())
 
 <template>
   <section class="leads-panel">
-    <div class="lp-filter">
-      <label>Trạng thái
-        <select v-model="status"><option value="">Tất cả</option><option v-for="(l, s) in STATUS_LABELS" :key="s" :value="s">{{ l }}</option></select>
-      </label>
+    <div class="panel-intro">
+      <h2>Đăng ký tư vấn &amp; khoá học</h2>
+      <p>Khách để lại thông tin từ trang Giải pháp, Đào tạo và Liên hệ. Gọi lại trong 24 giờ làm việc, ghi chú kết quả rồi chuyển trạng thái.</p>
     </div>
-    <p v-if="error" class="lp-error" role="alert">{{ error }}</p>
-    <p v-if="!items.length && !loading" class="lp-empty">Không có đăng ký nào.</p>
-    <article v-for="lead in items" :key="lead.id" class="lp-item">
-      <header>
-        <strong>{{ lead.fullName }}</strong>
-        <span class="lp-badge" :class="lead.status">{{ STATUS_LABELS[lead.status] }}</span>
-        <small>{{ new Date(lead.createdAt).toLocaleString('vi-VN') }} · {{ lead.kind === 'course' ? 'Khoá học' : 'Tư vấn' }}{{ lead.postTitle ? ` · ${lead.postTitle}` : '' }}</small>
-      </header>
-      <p v-if="lead.anonymized" class="lp-empty">Đã ẩn danh hoá (quá 24 tháng).</p>
-      <template v-else>
-        <p class="lp-contact">
-          <a v-if="lead.phone" :href="`tel:${lead.phone}`">{{ lead.phone }}</a>
-          <a v-if="lead.email" :href="`mailto:${lead.email}`">{{ lead.email }}</a>
-          <span v-if="lead.company">{{ lead.company }}</span>
-        </p>
-        <pre v-if="lead.message" class="lp-message">{{ lead.message }}</pre>
-      </template>
-      <p v-if="lead.note" class="lp-note">Ghi chú: {{ lead.note }}</p>
-      <div class="lp-actions">
-        <input v-model="notes[lead.id]" maxlength="2000" placeholder="Ghi chú xử lý (tuỳ chọn)" />
-        <button v-if="lead.status !== 'contacted'" type="button" class="button button-outline" @click="update(lead, 'contacted')">Đã liên hệ</button>
-        <button v-if="lead.status !== 'closed'" type="button" class="button button-outline" @click="update(lead, 'closed')">Đã xong</button>
+
+    <div class="ce-toolbar-row lp-filters" role="group" aria-label="Lọc theo trạng thái">
+      <button v-for="f in FILTERS" :key="f.id" type="button" class="chip" :class="{ on: status === f.id }" :aria-pressed="status === f.id" @click="status = f.id">
+        <i v-if="f.id" :style="{ background: LEAD_STATUS[f.id].color }" />{{ f.label }}
+      </button>
+    </div>
+    <p v-if="error" class="adm-alert" role="alert">{{ error }}</p>
+
+    <div class="adm-card flush" :class="{ refetch: loading && items.length }">
+      <div class="table-scroll">
+        <table class="adm-table lp-table">
+          <thead><tr><th>Người đăng ký</th><th>Liên hệ</th><th>Quan tâm</th><th>Trạng thái</th><th>Gửi lúc</th></tr></thead>
+          <tbody>
+            <tr v-for="lead in items" :key="lead.id" class="clickable" tabindex="0" @click="openId = lead.id" @keydown.enter="openId = lead.id">
+              <td data-label="Người đăng ký">
+                <span class="cell-title">{{ lead.anonymized ? 'Đã ẩn danh' : lead.fullName }}</span>
+                <span class="cell-sub">{{ lead.company || (lead.kind === 'course' ? 'Khoá học' : 'Tư vấn') }}</span>
+              </td>
+              <td data-label="Liên hệ" class="mono lp-contact">{{ contact(lead) }}</td>
+              <td data-label="Quan tâm">
+                <span class="cell-title lp-topic">{{ lead.postTitle ?? 'Liên hệ chung' }}</span>
+                <span class="cell-sub">{{ lead.kind === 'course' ? 'Đăng ký khoá học' : 'Yêu cầu tư vấn' }}</span>
+              </td>
+              <td data-label="Trạng thái"><ContentStatusPill :meta="LEAD_STATUS[lead.status]" /></td>
+              <td data-label="Gửi lúc" :title="dateTime(lead.createdAt)">{{ relative(lead.createdAt) }}</td>
+            </tr>
+            <tr v-if="!items.length && !loading"><td colspan="5" class="empty-cell">Không có đăng ký nào ở mục này.</td></tr>
+            <tr v-if="!items.length && loading"><td colspan="5" class="empty-cell">Đang tải…</td></tr>
+          </tbody>
+        </table>
       </div>
-      <small class="lp-consent">Đồng ý xử lý dữ liệu: phiên bản {{ lead.consentVersion }} · {{ new Date(lead.consentAt).toLocaleString('vi-VN') }}</small>
-    </article>
-    <button v-if="cursor" type="button" class="button button-outline" :disabled="loading" @click="load(true)">Tải thêm</button>
+    </div>
+    <button v-if="cursor" type="button" class="btn-outline lp-more" :disabled="loading" @click="load(true)">{{ loading ? 'Đang tải…' : 'Tải thêm' }}</button>
+
+    <LeadDrawer v-if="openId" :lead="items.find((l) => l.id === openId)!" @updated="onUpdated" @close="openId = null" />
   </section>
 </template>
 
 <style scoped>
-.leads-panel { display: grid; gap: .75rem; }
-.lp-filter label { display: inline-grid; gap: .25rem; font-size: .85rem; font-weight: 600; }
-.lp-filter select, .lp-actions input { padding: .45rem .6rem; border: 1px solid rgba(127, 127, 127, .35); border-radius: 8px; font: inherit; }
-.lp-item { display: grid; gap: .4rem; padding: .9rem; border: 1px solid rgba(127, 127, 127, .25); border-radius: 12px; background: rgba(255, 255, 255, .7); }
-.lp-item header { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-.lp-badge { padding: .1rem .5rem; border-radius: 999px; font-size: .75rem; background: rgba(0, 102, 204, .12); }
-.lp-badge.closed { background: rgba(22, 163, 74, .15); }
-.lp-contact { display: flex; flex-wrap: wrap; gap: .75rem; margin: 0; font-size: .9rem; }
-.lp-message { margin: 0; white-space: pre-wrap; font: inherit; font-size: .88rem; padding: .5rem; border-radius: 8px; background: rgba(127, 127, 127, .08); }
-.lp-note, .lp-empty, .lp-consent { margin: 0; font-size: .82rem; opacity: .75; }
-.lp-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
-.lp-actions input { flex: 1 1 220px; }
-.lp-error { margin: 0; padding: .6rem .9rem; border-radius: 8px; background: rgba(220, 38, 38, .1); color: #b91c1c; }
+.leads-panel { display: grid; gap: 14px; }
+.lp-filters { margin-bottom: 2px; }
+.lp-contact { font-size: 13px; }
+.lp-topic { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-more { justify-self: center; }
+@media (max-width: 760px) {
+  .lp-table thead { display: none; }
+  .lp-table tr { display: grid; gap: 4px; padding: 12px 16px; border-bottom: 1px solid var(--adm-line); }
+  .lp-table td { padding: 0; border: 0; }
+  .lp-table td.empty-cell { padding: 20px 0; }
+}
 </style>
