@@ -305,8 +305,8 @@ const sampleCustomers = [
       </div>
     </section>
 
-    <!-- CLIENT SHOWCASE -->
-    <section class="client-showcase" aria-labelledby="client-showcase-title">
+    <!-- CLIENT SHOWCASE (Tạm ẩn cho đến khi có dữ liệu đối tác thực tế) -->
+    <section v-if="false" class="client-showcase" aria-labelledby="client-showcase-title">
       <div class="client-showcase-heading">
         <span class="eyebrow">Cùng phát triển trong kỷ nguyên số</span>
         <h2 id="client-showcase-title">Khách hàng &amp; Đối tác đồng hành</h2>

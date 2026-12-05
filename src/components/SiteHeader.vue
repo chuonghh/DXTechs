@@ -81,9 +81,24 @@ function search() {
   router.push({ name: 'search', query: searchText.value.trim() ? { q: searchText.value.trim() } : {} })
 }
 
-const matchingResults = computed(() => searchText.value.trim()
-  ? findSearchResults(searchText.value, 5)
-  : searchEntries.filter((entry) => entry.kind === 'product' && ['Bán chạy', 'Phổ biến'].includes(entry.badge || '')).slice(0, 4))
+const featuredSolutionTitles = [
+  'Quản trị doanh nghiệp',
+  'Hệ thống ERP',
+  'Hệ thống MES',
+  'AI và tự động hóa doanh nghiệp',
+]
+
+const matchingResults = computed(() => {
+  if (searchText.value.trim()) {
+    return findSearchResults(searchText.value, 5)
+  }
+  const featured = featuredSolutionTitles
+    .map((title) => searchEntries.find((entry) => entry.kind === 'solution' && entry.title === title))
+    .filter((entry): entry is SearchResult => Boolean(entry))
+  return featured.length
+    ? featured
+    : searchEntries.filter((entry) => entry.kind === 'solution').slice(0, 4)
+})
 
 const searchSuggestions = computed(() => {
   const query = searchText.value.trim()
@@ -494,7 +509,7 @@ function resourcePath(sectionSlug: string, topicSlug?: string) {
             </button>
           </section>
           <section class="search-products" aria-labelledby="search-products-title">
-            <h2 id="search-products-title">{{ searchText.trim() ? 'Kết quả gợi ý' : 'Sản phẩm phổ biến' }}</h2>
+            <h2 id="search-products-title">{{ searchText.trim() ? 'Kết quả gợi ý' : 'Giải pháp & Dịch vụ nổi bật' }}</h2>
             <button
               v-for="result in matchingResults"
               :key="result.id"
