@@ -1,30 +1,34 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import {
-  categorySlugOf,
+  staticSolutionCategories as solutionCategories,
   solutionCategoryPath,
   solutionSubcategoryPath,
 } from '../data/solutions'
-import { useContentStore } from '../stores/content'
+import { articles } from '../data/articles'
 import EditorialHero from '../components/EditorialHero.vue'
 import CategoryCarousel, { type CategoryCarouselItem } from '../components/CategoryCarousel.vue'
 
-// CT-C1: giải pháp + tin tức đọc từ API qua store (dữ liệu cũ hiển thị ngay, thay khi API trả về).
-const content = useContentStore()
-void content.loadSolutions()
-void content.loadNews()
-const articles = computed(() => content.news.slice(0, 6))
-const serviceCategory = computed(() => content.solutions.find((c) => categorySlugOf(c) === 'dich-vu'))
-const implementationCategory = computed(() => content.solutions.find((c) => categorySlugOf(c) === 'tu-van-trien-khai'))
+const leadArticle = computed(() => articles[0])
+const feedArticles = computed(() => articles.slice(1, 5))
+
+function formatCategoryLabel(label: string) {
+  const lower = label.toLowerCase()
+  return lower.charAt(0).toUpperCase() + lower.slice(1)
+}
+
+// Categories from solutions.ts
+const serviceCategory = computed(() => solutionCategories.find((c) => c.name === 'Dịch vụ'))
+const implementationCategory = computed(() => solutionCategories.find((c) => c.name === 'Tư vấn triển khai'))
 
 // Curated Unsplash images for services
 const serviceImages = [
   'https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=800&q=80',
   'https://images.unsplash.com/photo-1581291518857-4e27b48ff24e?auto=format&fit=crop&w=800&q=80',
-  'https://images.unsplash.com/photo-1677442136019-21780efad99a?auto=format&fit=crop&w=800&q=80',
+  'https://images.unsplash.com/photo-1677442136019-21780ecad995?auto=format&fit=crop&w=800&q=85',
   'https://images.unsplash.com/photo-1553877522-43269d4ea984?auto=format&fit=crop&w=800&q=80',
-  'https://images.unsplash.com/photo-1507668077129-56e32842fceb?auto=format&fit=crop&w=800&q=80',
-  'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=800&q=80',
+  'https://images.unsplash.com/photo-1558494949-ef010cbdcc31?auto=format&fit=crop&w=800&q=80',
+  'https://images.unsplash.com/photo-1563986768609-322da13575f3?auto=format&fit=crop&w=800&q=80',
 ]
 
 // Service carousel items mapped to standard Horizontal Card Carousel format
@@ -214,7 +218,7 @@ const sampleCustomers = [
         <span class="eyebrow">Đồng hành thực chiến · Bảo đảm kết quả</span>
         <h2>Quy trình chuẩn mực,<br />vận hành tự tin.</h2>
         <p>Chúng tôi khảo sát hiện trạng thực tế, thiết kế giải pháp may đo và chuyển giao trọn gói đến khi đội ngũ làm chủ hệ thống.</p>
-        <RouterLink class="button button-light" to="/gioi-thieu">Tìm hiểu cam kết của DXtechs <span>→</span></RouterLink>
+        <RouterLink class="button button-light" to="/lien-he">Liên hệ tư vấn giải pháp <span>→</span></RouterLink>
       </div>
       <div class="legit-visual">
         <div class="license-card">
@@ -239,29 +243,65 @@ const sampleCustomers = [
       <span class="legit-footnote">* Hỗ trợ kỹ thuật và cam kết SLA theo thỏa thuận dịch vụ</span>
     </section>
 
-    <!-- ARTICLES PREVIEW -->
-    <section class="section-block articles-preview">
+    <!-- ARTICLES PREVIEW (EDITORIAL NEWSROOM LAYOUT) -->
+    <section class="section-block articles-preview" aria-labelledby="newsroom-heading">
       <div class="section-heading">
         <div>
-          <span class="eyebrow">Góc kiến thức &amp; kinh nghiệm</span>
-          <h2>Góc nhìn chuyên gia</h2>
-          <p class="articles-intro">Các bài phân tích thực tế về quản trị doanh nghiệp, bảo mật hạ tầng và kinh nghiệm triển khai phần mềm.</p>
+          <span class="eyebrow">Tin tức &amp; Góc nhìn chuyên gia</span>
+          <h2 id="newsroom-heading">Góc nhìn chuyên gia</h2>
+          <p class="articles-intro">Cập nhật bài phân tích mới nhất về quản trị doanh nghiệp, bảo mật hạ tầng và kinh nghiệm triển khai phần mềm.</p>
         </div>
         <RouterLink class="text-link" to="/tai-nguyen/goc-nhin/tin-tuc">Xem tất cả bài viết <span>→</span></RouterLink>
       </div>
-      <div class="article-grid">
-        <RouterLink v-for="(article, index) in articles" :key="article.slug" class="article-card" :to="`/tin-tuc/${article.slug}`">
-          <div class="article-card-image">
-            <img :src="article.imageUrl" :alt="article.imageAlt" loading="lazy" />
-            <span>0{{ index + 1 }} / {{ article.label }}</span>
+
+      <div class="newsroom-grid">
+        <!-- Lead Feature Story -->
+        <RouterLink v-if="leadArticle" class="newsroom-lead" :to="`/tin-tuc/${leadArticle.slug}`">
+          <div class="newsroom-lead-media">
+            <img :src="leadArticle.imageUrl" :alt="leadArticle.imageAlt" loading="lazy" />
           </div>
-          <div class="article-card-content">
-            <h3>{{ article.title }}</h3>
-            <p>{{ article.excerpt }}</p>
-            <ul><li v-for="point in article.keyPoints" :key="point">{{ point }}</li></ul>
-            <small>{{ article.readTime }} <span>Đọc chi tiết ↗</span></small>
+          <div class="newsroom-lead-body">
+            <div class="newsroom-meta">
+              <span class="newsroom-tag">{{ formatCategoryLabel(leadArticle.label) }}</span>
+              <span class="newsroom-dot" aria-hidden="true">·</span>
+              <time>{{ leadArticle.date }}</time>
+              <span class="newsroom-dot" aria-hidden="true">·</span>
+              <span>{{ leadArticle.readTime }}</span>
+            </div>
+            <h3>{{ leadArticle.title }}</h3>
+            <p>{{ leadArticle.excerpt }}</p>
+            <div class="newsroom-lead-foot">
+              <span>Đọc bài viết</span>
+              <span class="newsroom-arrow-disc" aria-hidden="true">→</span>
+            </div>
           </div>
         </RouterLink>
+
+        <!-- Latest News Feed Stack -->
+        <div class="newsroom-feed" aria-label="Tin tức mới cập nhật">
+          <RouterLink
+            v-for="article in feedArticles"
+            :key="article.slug"
+            class="newsroom-item"
+            :to="`/tin-tuc/${article.slug}`"
+          >
+            <div class="newsroom-item-thumb">
+              <img :src="article.imageUrl" :alt="article.imageAlt" loading="lazy" />
+            </div>
+            <div class="newsroom-item-copy">
+              <div class="newsroom-meta">
+                <span class="newsroom-tag-plain">{{ formatCategoryLabel(article.label) }}</span>
+                <span class="newsroom-dot" aria-hidden="true">·</span>
+                <time>{{ article.date }}</time>
+                <span class="newsroom-dot" aria-hidden="true">·</span>
+                <span>{{ article.readTime }}</span>
+              </div>
+              <h4>{{ article.title }}</h4>
+              <p>{{ article.excerpt }}</p>
+            </div>
+            <span class="newsroom-item-arrow" aria-hidden="true">↗</span>
+          </RouterLink>
+        </div>
       </div>
     </section>
 

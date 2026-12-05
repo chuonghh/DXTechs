@@ -142,7 +142,7 @@ async function submit() {
         </div>
         <p class="forgot-desc">
           Tính năng đặt lại mật khẩu qua email sẽ có trong bản cập nhật tới. Hiện tại, vui lòng liên hệ
-          <a href="mailto:support@dxtechs.vn">support@dxtechs.vn</a> từ email đã đăng ký để được hỗ trợ.
+          <a href="mailto:info@dxtech.com">info@dxtech.com</a> từ email đã đăng ký để được hỗ trợ.
         </p>
         <div class="modal-actions">
           <button type="button" class="button button-primary" @click="showForgotPassword = false">Đã hiểu</button>

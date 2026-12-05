@@ -128,10 +128,10 @@ async function handleCopy() {
 }
 
 .lucian-copy-btn:hover {
-  background: #0062ff;
-  border-color: #0062ff;
+  background: #0066cc;
+  border-color: #0066cc;
   color: #ffffff;
-  box-shadow: 0 2px 8px rgba(0, 98, 255, 0.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 4px 14px rgba(0, 102, 204, 0.3);
 }
 
 .lucian-copy-btn:active {
@@ -139,7 +139,7 @@ async function handleCopy() {
 }
 
 .lucian-copy-btn:focus-visible {
-  outline: 2px solid #0062ff;
+  outline: 2px solid #0066cc;
   outline-offset: 2px;
 }
 

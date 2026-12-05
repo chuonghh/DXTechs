@@ -22,7 +22,8 @@ export interface SearchResult {
 
 const pageEntries: SearchResult[] = [
   { id: 'page-home', title: 'Trang chủ DXtechs', description: 'Nền tảng dịch vụ số minh bạch, phần mềm bản quyền và giải pháp công nghệ.', category: 'Trang', path: '/', kind: 'page' },
-  { id: 'page-about', title: 'Giới thiệu DXtechs', description: 'Công ty, sứ mệnh, tầm nhìn và hành trình chuyển đổi số.', category: 'Trang', path: '/gioi-thieu', kind: 'page' },
+  // Tạm ẩn trang Giới thiệu khỏi kết quả tìm kiếm
+  // { id: 'page-about', title: 'Giới thiệu DXtechs', description: 'Công ty, sứ mệnh, tầm nhìn và hành trình chuyển đổi số.', category: 'Trang', path: '/gioi-thieu', kind: 'page' },
   { id: 'page-services', title: 'Dịch vụ số', description: 'Danh mục phần mềm, cloud, hosting, tên miền, SSL, lưu trữ và sao lưu.', category: 'Danh mục', path: '/dich-vu', kind: 'page' },
   { id: 'page-software', title: 'Phần mềm bản quyền', description: 'Phần mềm văn phòng, thiết kế, bảo mật và lập trình.', category: 'Danh mục', path: '/phan-mem', kind: 'page' },
   { id: 'page-projects', title: 'Dự án tiêu biểu', description: 'Website, hệ thống quản trị vận hành, SEO và phân tích.', category: 'Trang', path: '/du-an', kind: 'page' },

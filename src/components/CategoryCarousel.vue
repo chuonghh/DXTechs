@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 
 export interface CategoryCarouselItem {
@@ -19,17 +19,24 @@ const props = withDefaults(
     items: CategoryCarouselItem[]
     defaultEyebrow?: string
     defaultCtaText?: string
+    autoplayInterval?: number
   }>(),
   {
     defaultEyebrow: 'Giải pháp số',
     defaultCtaText: 'Khám phá ngay',
+    autoplayInterval: 3400,
   }
 )
 
+const wrapperRef = ref<HTMLElement | null>(null)
 const scrollTrack = ref<HTMLElement | null>(null)
 const activeIndex = ref(0)
+const isScrollable = ref(false)
 const canScrollLeft = ref(false)
-const canScrollRight = ref(true)
+const canScrollRight = ref(false)
+const isPaused = ref(false)
+const isInView = ref(false)
+const isRevealed = ref(false)
 
 // Helper to select an ultra-clean precision line icon (1.8 stroke, Phosphor/Apple aesthetic)
 function getIconType(item: CategoryCarouselItem): string {
@@ -56,8 +63,18 @@ function updateScrollState() {
   const el = scrollTrack.value
   if (!el) return
 
+  const maxScroll = el.scrollWidth - el.clientWidth
+  isScrollable.value = maxScroll > 4
+
+  if (!isScrollable.value) {
+    canScrollLeft.value = false
+    canScrollRight.value = false
+    activeIndex.value = 0
+    return
+  }
+
   canScrollLeft.value = el.scrollLeft > 10
-  canScrollRight.value = el.scrollLeft < el.scrollWidth - el.clientWidth - 10
+  canScrollRight.value = el.scrollLeft < maxScroll - 10
 
   const firstChild = el.firstElementChild as HTMLElement | null
   if (firstChild) {
@@ -67,15 +84,24 @@ function updateScrollState() {
   }
 }
 
-function scroll(direction: -1 | 1) {
+watch(
+  () => props.items,
+  () => {
+    nextTick(() => updateScrollState())
+  },
+  { deep: false }
+)
+
+function scroll(direction: -1 | 1, resetTimer = true) {
   const el = scrollTrack.value
   if (!el) return
   const firstChild = el.firstElementChild as HTMLElement | null
   const scrollAmount = firstChild ? (firstChild.offsetWidth + 20) * direction : el.clientWidth * 0.75 * direction
   el.scrollBy({ left: scrollAmount, behavior: 'smooth' })
+  if (resetTimer) restartAutoplay()
 }
 
-function scrollToItem(index: number) {
+function scrollToItem(index: number, resetTimer = true) {
   const el = scrollTrack.value
   if (!el) return
   const firstChild = el.firstElementChild as HTMLElement | null
@@ -83,10 +109,53 @@ function scrollToItem(index: number) {
     const cardWidth = firstChild.offsetWidth + 20
     el.scrollTo({ left: index * cardWidth, behavior: 'smooth' })
     activeIndex.value = index
+    if (resetTimer) restartAutoplay()
   }
 }
 
 let resizeObserver: ResizeObserver | null = null
+let intersectionObserver: IntersectionObserver | null = null
+let autoplayTimer: ReturnType<typeof setInterval> | null = null
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+function stepNextCard() {
+  if (!isScrollable.value || isPaused.value || !isInView.value || prefersReducedMotion()) return
+  if (!canScrollRight.value) {
+    scrollToItem(0, false)
+  } else {
+    scroll(1, false)
+  }
+}
+
+function startAutoplay() {
+  stopAutoplay()
+  if (props.autoplayInterval <= 0 || prefersReducedMotion()) return
+  autoplayTimer = setInterval(stepNextCard, props.autoplayInterval)
+}
+
+function stopAutoplay() {
+  if (autoplayTimer) {
+    clearInterval(autoplayTimer)
+    autoplayTimer = null
+  }
+}
+
+function restartAutoplay() {
+  if (isInView.value && !isPaused.value) {
+    startAutoplay()
+  }
+}
+
+function pauseAutoplay() {
+  isPaused.value = true
+}
+
+function resumeAutoplay() {
+  isPaused.value = false
+}
 
 onMounted(() => {
   const el = scrollTrack.value
@@ -98,21 +167,57 @@ onMounted(() => {
     resizeObserver = new ResizeObserver(() => updateScrollState())
     resizeObserver.observe(el)
   }
+
+  if (typeof IntersectionObserver !== 'undefined' && wrapperRef.value) {
+    intersectionObserver = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0]
+        isInView.value = Boolean(entry?.isIntersecting)
+        if (isInView.value) {
+          isRevealed.value = true
+          startAutoplay()
+        } else {
+          stopAutoplay()
+        }
+      },
+      { threshold: 0.2 }
+    )
+    intersectionObserver.observe(wrapperRef.value)
+  } else {
+    isInView.value = true
+    isRevealed.value = true
+    startAutoplay()
+  }
 })
 
 onBeforeUnmount(() => {
+  stopAutoplay()
   const el = scrollTrack.value
   if (el) {
     el.removeEventListener('scroll', updateScrollState)
   }
   resizeObserver?.disconnect()
+  intersectionObserver?.disconnect()
 })
 </script>
 
 <template>
-  <div class="category-carousel-wrapper" role="region" aria-label="Danh mục nổi bật">
-    <!-- Prev Arrow Button -->
+  <div
+    ref="wrapperRef"
+    class="category-carousel-wrapper"
+    :class="{ 'is-revealed': isRevealed }"
+    role="region"
+    aria-label="Danh mục nổi bật"
+    @mouseenter="pauseAutoplay"
+    @mouseleave="resumeAutoplay"
+    @focusin="pauseAutoplay"
+    @focusout="resumeAutoplay"
+    @touchstart.passive="pauseAutoplay"
+    @touchend.passive="resumeAutoplay"
+  >
+    <!-- Prev Arrow Button (Only rendered when items overflow horizontally) -->
     <button
+      v-if="isScrollable"
       type="button"
       class="carousel-nav-btn carousel-nav-prev"
       :class="{ 'is-disabled': !canScrollLeft }"
@@ -134,6 +239,7 @@ onBeforeUnmount(() => {
         :to="item.to"
         class="category-carousel-card"
         :class="{ 'is-active': activeIndex === index }"
+        :style="{ '--card-stagger': `${Math.min(index, 8) * 55}ms` }"
       >
         <!-- Card Outer Shell & Visual Stage -->
         <div class="card-visual-frame">
@@ -142,6 +248,7 @@ onBeforeUnmount(() => {
             :alt="item.imageAlt || `Hình minh họa ${item.title}`"
             loading="lazy"
             class="card-visual-img"
+            @error="($event.target as HTMLImageElement).src = '/images/tech/cloud-datacenter.webp'"
           />
           <div class="card-visual-scrim" aria-hidden="true"></div>
 
@@ -229,8 +336,9 @@ onBeforeUnmount(() => {
       </RouterLink>
     </div>
 
-    <!-- Next Arrow Button -->
+    <!-- Next Arrow Button (Only rendered when items overflow horizontally) -->
     <button
+      v-if="isScrollable"
       type="button"
       class="carousel-nav-btn carousel-nav-next"
       :class="{ 'is-disabled': !canScrollRight }"
@@ -243,8 +351,8 @@ onBeforeUnmount(() => {
       </svg>
     </button>
 
-    <!-- Refined Minimalist Carousel Progress Indicator -->
-    <div class="carousel-progress-wrapper" role="tablist" aria-label="Tiến trình danh mục">
+    <!-- Refined Minimalist Carousel Progress Indicator (Only rendered when scrollable) -->
+    <div v-if="isScrollable" class="carousel-progress-wrapper" role="tablist" aria-label="Tiến trình danh mục">
       <div class="carousel-progress-bar">
         <span
           class="carousel-progress-thumb"
@@ -290,6 +398,7 @@ onBeforeUnmount(() => {
   overflow-x: auto;
   scroll-behavior: smooth;
   scroll-snap-type: x mandatory;
+  touch-action: pan-y;
   padding: 8px 4px 18px 4px;
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -311,13 +420,31 @@ onBeforeUnmount(() => {
   color: inherit;
   overflow: hidden;
   scroll-snap-align: start;
-  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+  /* Staggered entrance motion */
+  opacity: 0;
+  transform: translateY(14px);
+  transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+              opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1),
               box-shadow 0.28s cubic-bezier(0.16, 1, 0.3, 1),
               border-color 0.28s ease;
+  transition-delay: var(--card-stagger, 0ms), var(--card-stagger, 0ms), 0ms, 0ms;
 
   /* Responsive Width: 4-5 cards on desktop, 2 on tablet, 1 on mobile */
   flex: 0 0 calc((100% - 4 * 20px) / 5);
   min-width: 228px;
+}
+
+.category-carousel-wrapper.is-revealed .category-carousel-card {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .category-carousel-card {
+    opacity: 1;
+    transform: none;
+    transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  }
 }
 
 @media (max-width: 1240px) {
@@ -335,17 +462,28 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 640px) {
+  .category-carousel-track {
+    gap: 14px;
+    padding: 8px 2px 16px 2px;
+  }
+
   .category-carousel-card {
-    flex: 0 0 85%;
+    flex: 0 0 82%;
     min-width: 0;
   }
 }
 
-/* Hover Physical Elevation */
-.category-carousel-card:hover {
-  transform: translateY(-5px);
-  border-color: rgba(7, 14, 36, 0.16);
-  box-shadow: 0 16px 36px -6px rgba(7, 14, 36, 0.09), 0 4px 12px -2px rgba(7, 14, 36, 0.03);
+/* Hover Physical Elevation (gated for pointer devices) & Touch Press Feedback */
+@media (hover: hover) and (pointer: fine) {
+  .category-carousel-card:hover {
+    transform: translateY(-5px);
+    border-color: rgba(7, 14, 36, 0.16);
+    box-shadow: 0 16px 36px -6px rgba(7, 14, 36, 0.09), 0 4px 12px -2px rgba(7, 14, 36, 0.03);
+  }
+}
+
+.category-carousel-card:active {
+  transform: scale(0.985);
 }
 
 /* 1. VISUAL STAGE (Clean 16:10 Framing with Integrated Metadata) */
@@ -536,12 +674,30 @@ onBeforeUnmount(() => {
   .carousel-nav-next { right: 4px; }
 }
 
-.carousel-nav-btn:hover:not(.is-disabled) {
-  background: #070e24;
-  color: #ffffff;
-  border-color: #070e24;
-  transform: translateY(-50%) scale(1.06);
-  box-shadow: 0 6px 20px rgba(7, 14, 36, 0.16);
+@media (max-width: 640px) {
+  .carousel-nav-btn {
+    width: 36px;
+    height: 36px;
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+  .carousel-nav-prev { left: 6px; }
+  .carousel-nav-next { right: 6px; }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .carousel-nav-btn:hover:not(.is-disabled) {
+    background: #070e24;
+    color: #ffffff;
+    border-color: #070e24;
+    transform: translateY(-50%) scale(1.06);
+    box-shadow: 0 6px 20px rgba(7, 14, 36, 0.16);
+  }
+}
+
+.carousel-nav-btn:active:not(.is-disabled) {
+  transform: translateY(-50%) scale(0.94);
 }
 
 .carousel-nav-btn.is-disabled {

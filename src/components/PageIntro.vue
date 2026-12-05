@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import LucianSplitWorkspace from './LucianSplitWorkspace.vue'
-
 defineProps<{
   category?: string
   eyebrow?: string
@@ -11,49 +9,41 @@ defineProps<{
 </script>
 
 <template>
-  <div v-if="simple" class="page-intro-simple">
-    <span v-if="category || eyebrow" class="page-category-label">
-      {{ category || eyebrow }}
-    </span>
+  <header class="page-intro-editorial">
     <h1>{{ title }}</h1>
     <p v-if="description">{{ description }}</p>
-  </div>
-  <LucianSplitWorkspace
-    v-else
-    :eyebrow="category || eyebrow"
-    :title="title"
-    :description="description"
-    poster-badge="DXTechs Platform"
-  />
+  </header>
 </template>
 
 <style scoped>
-.page-intro-simple {
-  padding: 32px 0 20px;
-}
-
-.page-category-label {
-  display: inline-block;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--dx-blue, #0066cc);
+.page-intro-editorial {
+  padding: 20px 0 16px;
   margin-bottom: 8px;
+  border-bottom: 1px solid rgba(7, 14, 36, 0.08);
 }
 
 h1 {
-  margin: 0 0 10px;
-  font-family: var(--font-heading);
-  color: var(--dx-ink, #1d1d1f);
-  font-weight: 800;
-  letter-spacing: -0.035em;
+  margin: 0 0 8px;
+  font-family: var(--font-heading, 'Be Vietnam Pro', sans-serif);
+  font-size: clamp(28px, 3.6vw, 40px);
+  line-height: 1.2;
+  color: #070e24;
+  font-weight: 700;
+  letter-spacing: -0.025em;
   text-wrap: balance;
 }
 
 p {
   margin: 0;
   max-width: 68ch;
-  color: var(--dx-ink-muted, #7a7a7a);
+  color: #475569;
   font-size: 15px;
-  line-height: 1.6;
+  line-height: 1.65;
+}
+
+@media (max-width: 640px) {
+  .page-intro-editorial {
+    padding: 16px 0 12px;
+  }
 }
 </style>

@@ -670,7 +670,7 @@ onMounted(() => {
 
 .editorial-title .ln span {
   display: block;
-  color: #070e24; /* Tiêu đề màu đen chuẩn nhận diện sang trọng */
+  color: #0f224a;
   text-shadow: none;
   animation: titleLineSlideUp 0.85s cubic-bezier(0.16, 1, 0.3, 1) both;
   will-change: transform, opacity;
@@ -678,7 +678,7 @@ onMounted(() => {
 
 .editorial-title .ln.ink span,
 .editorial-title .ln.blue span {
-  color: #070e24;
+  color: #0f224a;
 }
 
 .editorial-title .ln:nth-child(1) span { animation-delay: 0.12s; }
@@ -919,10 +919,16 @@ onMounted(() => {
   transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease;
 }
 
-.mosaic-cell:hover {
-  transform: scale(1.02);
-  box-shadow: 0 16px 36px -8px rgba(7, 14, 36, 0.32);
-  z-index: 2;
+@media (hover: hover) and (pointer: fine) {
+  .mosaic-cell:hover {
+    transform: scale(1.02);
+    box-shadow: 0 16px 36px -8px rgba(7, 14, 36, 0.32);
+    z-index: 2;
+  }
+}
+
+.mosaic-cell:active {
+  transform: scale(0.985);
 }
 
 .cell-top {
@@ -1166,6 +1172,7 @@ onMounted(() => {
   .editorial-hero-container {
     flex-direction: column;
     align-items: flex-start;
+    min-height: auto;
     gap: 36px;
     padding: 0 20px;
   }
@@ -1177,8 +1184,8 @@ onMounted(() => {
 
   .editorial-mosaic {
     width: 100%;
-    flex: 0 0 460px;
-    height: 460px;
+    flex: 0 0 440px;
+    height: 440px;
   }
 
   .mosaic-cell {
@@ -1188,33 +1195,59 @@ onMounted(() => {
 
 @media (max-width: 640px) {
   .editorial-hero {
-    padding: 24px 0 40px 0;
+    padding: 20px 0 36px 0;
+  }
+
+  .editorial-hero-container {
+    padding: 0 16px;
+    gap: 28px;
   }
 
   .editorial-title {
-    font-size: clamp(30px, 8.5vw, 42px);
-    line-height: 1.26; /* Hoàn toàn thông thoáng cho dấu tiếng Việt trên màn hình nhỏ */
+    font-size: clamp(28px, 8.2vw, 40px);
+    line-height: 1.24;
     letter-spacing: -0.015em;
-    gap: 6px;
+    gap: 4px;
+    margin-bottom: 16px;
   }
 
   .editorial-desc {
-    font-size: 15px;
+    font-size: 14.5px;
+    margin-bottom: 22px;
+  }
+
+  .editorial-acts {
+    gap: 12px;
+    margin-bottom: 22px;
+  }
+
+  .pill-cta,
+  .circle-cta-icon,
+  .act-secondary {
+    height: 48px;
+  }
+
+  .circle-cta-icon {
+    width: 48px;
   }
 
   .editorial-mosaic {
-    flex: 0 0 380px;
-    height: 380px;
-    gap: 8px;
+    flex: 0 0 340px;
+    height: 340px;
+    gap: 10px;
+  }
+
+  .col-c3 {
+    display: none;
   }
 
   .mosaic-cell {
-    height: 180px;
-    padding: 12px;
+    height: 175px;
+    padding: 14px;
   }
 
   .cell-heading {
-    font-size: 13px;
+    font-size: 13.5px;
   }
 
   .cell-desc {
@@ -1223,6 +1256,7 @@ onMounted(() => {
 
   .proof-pill {
     font-size: 11px;
+    padding: 6px 10px;
   }
 }
 

@@ -122,15 +122,15 @@ onUnmounted(() => window.removeEventListener('scroll', updateScrollState))
 
 .floating-chat {
   position: relative;
-  background: #0062ff !important;
+  background: #0066cc !important;
   color: #ffffff !important;
-  border: 1px solid rgba(0, 98, 255, 0.35) !important;
-  box-shadow: 0 6px 20px rgba(0, 98, 255, 0.35) !important;
+  border: 1px solid rgba(0, 102, 204, 0.35) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 4px 14px rgba(0, 102, 204, 0.3) !important;
 }
 
 .floating-chat:hover {
-  background: #004ecc !important;
-  box-shadow: 0 8px 24px rgba(0, 98, 255, 0.45) !important;
+  background: #0066cc !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 6px 20px rgba(0, 102, 204, 0.4) !important;
 }
 
 .ai-bot-icon {

@@ -125,7 +125,7 @@ const implementationLandingThemes = {
     images: [
       'https://images.unsplash.com/photo-1677442136019-21780ecad995?auto=format&fit=crop&w=1000&q=85',
       'https://images.unsplash.com/photo-1676299081847-824916de030a?auto=format&fit=crop&w=1000&q=85',
-      'https://images.unsplash.com/photo-1675559207503-1c7d0f0f8e4d?auto=format&fit=crop&w=1000&q=85',
+      'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1000&q=85',
     ],
     description: 'Ứng dụng AI vào tài liệu, dữ liệu và quy trình thực tế để giảm thao tác lặp lại, khai thác thông tin và hỗ trợ đội ngũ ra quyết định.',
     sceneLabel: 'AI BUSINESS STUDIO',
@@ -844,7 +844,6 @@ const relatedCategoriesCarouselItems = computed<CategoryCarouselItem[]>(() => {
       ]"
     >
       <div class="solution-hero-copy">
-        <span class="eyebrow">DXTechs · {{ category.name }}</span>
         <h1>{{ pageTitle }}</h1>
         <p>{{ pageDescription }}</p>
         <div class="solution-hero-actions">
@@ -1040,17 +1039,40 @@ const relatedCategoriesCarouselItems = computed<CategoryCarouselItem[]>(() => {
           * Báo giá trên là chi phí triển khai và đồng hành định kỳ. Hỗ trợ kết nối miễn phí Fanpage và chuyển giao tài liệu hướng dẫn chi tiết cho đội ngũ doanh nghiệp.
         </p>
       </section>
-      <div v-if="subcategory.items.length" class="solution-card-grid solution-item-grid">
-        <RouterLink
-          v-for="(item, index) in subcategory.items"
-          :key="item"
-          class="solution-card"
-          :to="solutionItemPath(category, subcategory, item)"
-        >
-          <div class="solution-card-image"><img :src="implementationLanding ? implementationLanding.images[index % implementationLanding.images.length] : imageSet[(subcategoryIndex + index) % imageSet.length]" :alt="`Minh họa ${item}`" loading="lazy" /><span class="solution-card-index">0{{ index + 1 }}</span></div>
-          <div class="solution-card-copy"><span class="eyebrow">{{ subcategory.name }}</span><h3>{{ item }}</h3><p>{{ serviceDeliveryDetail ? serviceDeliveryDetail.scope[index % serviceDeliveryDetail.scope.length].description : `${subcategory.description || `Hạng mục ${item.toLowerCase()} được xác định theo mục tiêu và hiện trạng thực tế.`} Mở trang chi tiết để xem phạm vi và cách tiếp cận.` }}</p><span class="solution-card-link">Xem chi tiết <b aria-hidden="true">↗</b></span></div>
-        </RouterLink>
-      </div>
+      <section v-if="subcategory.items.length" class="solution-directory-section" aria-label="Danh sách phân hệ">
+        <div class="directory-header">
+          <div>
+            <h3>Các phân hệ trong {{ subcategory.name }}</h3>
+            <p>Chọn từng phân hệ bên dưới để xem chi tiết nghiệp vụ, quy trình và phạm vi triển khai.</p>
+          </div>
+          <span class="directory-count">{{ subcategory.items.length }} phân hệ</span>
+        </div>
+
+        <div class="module-directory-grid">
+          <RouterLink
+            v-for="(item, index) in subcategory.items"
+            :key="item"
+            class="module-directory-card"
+            :to="solutionItemPath(category, subcategory, item)"
+          >
+            <div class="module-card-top">
+              <span class="module-icon-box" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                  <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                  <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                  <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                </svg>
+              </span>
+              <span class="module-arrow" aria-hidden="true">↗</span>
+            </div>
+            <h4 class="module-title">{{ item }}</h4>
+            <p class="module-summary">
+              {{ serviceDeliveryDetail ? serviceDeliveryDetail.scope[index % serviceDeliveryDetail.scope.length].description : `Chuẩn hóa quy trình và dữ liệu ${item.toLowerCase()} theo đặc thù doanh nghiệp.` }}
+            </p>
+          </RouterLink>
+        </div>
+      </section>
       <div v-else-if="category.name !== 'Đào Tạo'" class="solution-empty-detail">
         <img :src="activeImage" :alt="`Minh họa giải pháp ${subcategory.name}`" loading="lazy" />
         <div><h2>Bắt đầu từ nhu cầu của bạn</h2><p>Chia sẻ mục tiêu, quy mô và những vướng mắc hiện tại. Đội ngũ sẽ cùng bạn làm rõ phạm vi và đề xuất hướng triển khai phù hợp.</p><RouterLink class="button button-primary" :to="contactPath(subcategory.name)">Nhận tư vấn giải pháp <span aria-hidden="true">→</span></RouterLink></div>

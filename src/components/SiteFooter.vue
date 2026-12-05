@@ -59,9 +59,9 @@ function scrollToTop() {
               </svg>
             </div>
             <div class="contact-text">
-              <span class="contact-label">Hotline 24/7</span>
+              <span class="contact-label">Hotline kỹ thuật</span>
               <div class="contact-value">
-                <a href="tel:1900888628">1900 888 628</a> - <a href="tel:0971798186">0971 798 186</a>
+                <a href="tel:0971798186">0971 798 186</a>
               </div>
             </div>
           </div>
@@ -77,7 +77,7 @@ function scrollToTop() {
             <div class="contact-text">
               <span class="contact-label">Email hỗ trợ</span>
               <div class="contact-value">
-                <a href="mailto:support@dxtechs.vn">support@dxtechs.vn</a>
+                <a href="mailto:info@dxtech.com">info@dxtech.com</a>
               </div>
             </div>
           </div>
@@ -92,7 +92,7 @@ function scrollToTop() {
             </div>
             <div class="contact-text">
               <span class="contact-label">Trụ sở chính</span>
-              <span class="contact-value address-value">Tầng 12, Bitexco Financial Tower, Quận 1, TP.HCM</span>
+              <span class="contact-value address-value">26, Hẻm 12, Tổ 35, KP 4B, P Trảng Dài, 76000</span>
             </div>
           </div>
         </div>
@@ -511,11 +511,25 @@ function scrollToTop() {
 @media (max-width: 600px) {
   .footer-main-container {
     grid-template-columns: 1fr;
-    padding: 44px 20px 24px 20px;
+    padding: 40px 20px 24px 20px;
+    gap: 28px;
   }
   .footer-col-brand,
   .footer-col-newsletter {
     grid-column: span 1;
+  }
+  .footer-middle-strip {
+    padding: 20px;
+  }
+  .payment-logos-row {
+    gap: 14px 18px;
+  }
+  .footer-bottom-dark {
+    padding: 20px 20px calc(22px + env(safe-area-inset-bottom, 0px));
+  }
+  .bottom-nav-links {
+    flex-wrap: wrap;
+    gap: 8px 10px;
   }
 }
 

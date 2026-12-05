@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import PageIntro from '../components/PageIntro.vue'
+import NewsEditorialFeed from '../components/NewsEditorialFeed.vue'
 import LucianNotFoundTypo from '../components/LucianNotFoundTypo.vue'
 import CategoryCarousel, { type CategoryCarouselItem } from '../components/CategoryCarousel.vue'
-import ContentBlocks from '../components/ContentBlocks.vue'
-import { useContentStore, type ArticleView } from '../stores/content'
+import { articles } from '../data/articles.ts'
 import { categories } from '../data/products.ts'
 
 const infoCategoryCarouselItems = computed<CategoryCarouselItem[]>(() => {
@@ -14,7 +14,7 @@ const infoCategoryCarouselItems = computed<CategoryCarouselItem[]>(() => {
     cloud: 'https://images.unsplash.com/photo-1544197150-b99a580bb7a8?auto=format&fit=crop&w=800&q=80',
     domain: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=800&q=80',
     ssl: 'https://images.unsplash.com/photo-1563986768609-322da13575f3?auto=format&fit=crop&w=800&q=80',
-    storage: 'https://images.unsplash.com/photo-1507668077129-56e32842fceb?auto=format&fit=crop&w=800&q=80',
+    storage: '/images/tech/cloud-datacenter.webp',
     backup: 'https://images.unsplash.com/photo-1581291518857-4e27b48ff24e?auto=format&fit=crop&w=800&q=80',
   }
   return categories.map((cat) => ({
@@ -29,42 +29,11 @@ const infoCategoryCarouselItems = computed<CategoryCarouselItem[]>(() => {
 })
 
 const route = useRoute()
-const router = useRouter()
 const page = computed(() => String(route.name || 'not-found'))
 
-// CT-C1: danh sách tin tức + bài chi tiết đọc từ API (dữ liệu cũ hiển thị ngay, thay khi API trả về).
-const content = useContentStore()
-const articles = computed(() => content.news)
-const articleView = ref<ArticleView | null>(null)
-const articleLoading = ref(false)
-const articleSlug = computed(() => (page.value === 'news' && typeof route.params.slug === 'string' && route.params.slug) || '')
-const selectedArticle = computed(() => articleView.value?.article ?? null)
-let articleRequest: AbortController | undefined
-
-watch(articleSlug, async (slug) => {
-  articleRequest?.abort()
-  articleView.value = null
-  if (!slug) return
-  articleRequest = new AbortController()
-  articleLoading.value = true
-  try {
-    articleView.value = await content.loadArticle(slug, articleRequest.signal)
-    // Slug cũ: API đã chuyển hướng 301 sang bài hiện tại ⇒ đổi URL trên thanh địa chỉ cho khớp (không thêm lịch sử).
-    if (articleView.value && articleView.value.article.slug !== slug) {
-      void router.replace(`/tin-tuc/${articleView.value.article.slug}`)
-    }
-  } catch {
-    // Đã chuyển sang bài khác (request bị huỷ).
-  } finally {
-    articleLoading.value = false
-  }
-}, { immediate: true })
-
-watch(page, (name) => { if (name === 'news') void content.loadNews() }, { immediate: true })
+const selectedArticle = computed(() => articles.find((article) => article.slug === route.params.slug))
 const activePolicyTab = ref('purchase')
 const selectedProjectCategory = ref('all')
-const newsCategory = ref('all')
-const newsSearch = ref('')
 
 const aboutSlides = [
   {
@@ -138,17 +107,7 @@ const infoPages: Record<string, { eyebrow: string; title: string; description: s
   },
 }
 
-// Phần đầu trang tin tức tính lại theo bài đang xem (bài tải bất đồng bộ từ API; chuyển bài trong cùng trang cũng cập nhật).
-const currentPage = computed(() => {
-  if (page.value === 'news' && selectedArticle.value) {
-    return {
-      eyebrow: 'GÓC KIẾN THỨC · HƯỚNG DẪN',
-      title: selectedArticle.value.title,
-      description: selectedArticle.value.excerpt || infoPages.news.description,
-    }
-  }
-  return infoPages[page.value] || infoPages['not-found']
-})
+const currentPage = computed(() => infoPages[page.value] || infoPages['not-found'])
 
 const projectShowcases = [
   {
@@ -196,15 +155,6 @@ const projectShowcases = [
 const filteredProjects = computed(() => {
   if (selectedProjectCategory.value === 'all') return projectShowcases
   return projectShowcases.filter((p) => p.category === selectedProjectCategory.value)
-})
-
-const filteredArticles = computed(() => {
-  const query = newsSearch.value.trim().toLowerCase()
-  return articles.value.filter((a) => {
-    const matchesSearch = !query || a.title.toLowerCase().includes(query) || a.excerpt.toLowerCase().includes(query)
-    const matchesCat = newsCategory.value === 'all' || a.label.toLowerCase().includes(newsCategory.value.toLowerCase())
-    return matchesSearch && matchesCat
-  })
 })
 </script>
 
@@ -320,45 +270,62 @@ const filteredArticles = computed(() => {
       </section>
     </template>
 
-    <!-- PAGE: PROJECTS -->
+    <!-- PAGE: PROJECTS (VERCEL TECH SHOWCASE) -->
     <template v-else-if="page === 'projects'">
-      <!-- Category Filter Tabs -->
-      <div class="project-filter-bar">
-        <button type="button" class="project-tab" :class="{ active: selectedProjectCategory === 'all' }" @click="selectedProjectCategory = 'all'">Tất cả dự án</button>
-        <button type="button" class="project-tab" :class="{ active: selectedProjectCategory === 'web' }" @click="selectedProjectCategory = 'web'">Cổng thông tin &amp; Website</button>
-        <button type="button" class="project-tab" :class="{ active: selectedProjectCategory === 'erp' }" @click="selectedProjectCategory = 'erp'">Quản trị ERP &amp; Dữ liệu</button>
-        <button type="button" class="project-tab" :class="{ active: selectedProjectCategory === 'cloud' }" @click="selectedProjectCategory = 'cloud'">Hạ tầng Cloud &amp; Bảo mật</button>
+      <!-- Vercel-Style Segmented Filter Bar -->
+      <div class="vercel-filter-bar" role="tablist" aria-label="Lọc danh mục dự án">
+        <button type="button" class="vercel-tab" :class="{ active: selectedProjectCategory === 'all' }" @click="selectedProjectCategory = 'all'">Tất cả dự án</button>
+        <button type="button" class="vercel-tab" :class="{ active: selectedProjectCategory === 'web' }" @click="selectedProjectCategory = 'web'">Cổng thông tin &amp; Website</button>
+        <button type="button" class="vercel-tab" :class="{ active: selectedProjectCategory === 'erp' }" @click="selectedProjectCategory = 'erp'">Quản trị ERP &amp; Dữ liệu</button>
+        <button type="button" class="vercel-tab" :class="{ active: selectedProjectCategory === 'cloud' }" @click="selectedProjectCategory = 'cloud'">Hạ tầng Cloud &amp; Bảo mật</button>
       </div>
 
-      <div class="project-showcase-grid">
-        <article v-for="(project, index) in filteredProjects" :key="project.name" class="project-showcase-card-modern">
-          <div class="project-showcase-image">
+      <!-- Vercel Architectural Grid -->
+      <div class="vercel-projects-grid">
+        <article
+          v-for="project in filteredProjects"
+          :key="project.name"
+          class="vercel-project-card"
+        >
+          <div class="vercel-card-media">
             <img :src="project.image" :alt="project.alt" loading="lazy" />
-            <span class="project-badge-num">0{{ index + 1 }}</span>
-            <span class="project-stats-pill">{{ project.stats }}</span>
           </div>
-          <div class="project-showcase-copy">
-            <span class="eyebrow">{{ project.categoryLabel }}</span>
-            <h2>{{ project.name }}</h2>
-            <p>{{ project.description }}</p>
-            <div class="project-tech-chips">
-              <span v-for="tech in project.techs" :key="tech" class="tech-chip">{{ tech }}</span>
+
+          <div class="vercel-card-body">
+            <div class="vercel-card-meta">
+              <span class="vercel-category-label">{{ project.categoryLabel }}</span>
+              <span class="vercel-metric-pill">
+                <span class="vercel-metric-dot" aria-hidden="true"></span>
+                <span>{{ project.stats }}</span>
+              </span>
             </div>
-            <RouterLink class="text-link project-cta" :to="{ name: 'contact', query: { service: project.name } }">
-              Tư vấn dự án tương tự <span>→</span>
-            </RouterLink>
+
+            <h2 class="vercel-card-title">{{ project.name }}</h2>
+            <p class="vercel-card-desc">{{ project.description }}</p>
+
+            <div class="vercel-tech-stack">
+              <span v-for="tech in project.techs" :key="tech" class="vercel-tech-chip">{{ tech }}</span>
+            </div>
+
+            <div class="vercel-card-footer">
+              <RouterLink class="vercel-card-cta" :to="{ name: 'contact', query: { service: project.name } }">
+                <span>Tư vấn dự án tương tự</span>
+                <span class="vercel-cta-arrow" aria-hidden="true">→</span>
+              </RouterLink>
+            </div>
           </div>
         </article>
       </div>
 
-      <section class="project-contact-cta">
-        <div>
-          <span class="eyebrow">BẠN CÓ BÀI TOÁN CÔNG NGHỆ RIÊNG?</span>
+      <section class="vercel-cta-banner">
+        <div class="vercel-cta-copy">
+          <span class="vercel-cta-eyebrow">KIẾN TRÚC MAY ĐO CHO DOANH NGHIỆP</span>
           <h2>Cùng DXTechs kiến tạo giải pháp tối ưu</h2>
-          <p>Chia sẻ mục tiêu chuyển đổi số và hiện trạng của bạn. Đội ngũ chuyên gia sẽ khảo sát và đề xuất lộ trình triển khai chi tiết.</p>
+          <p>Chia sẻ mục tiêu chuyển đổi số và hiện trạng của bạn. Đội ngũ kỹ sư sẽ khảo sát và đề xuất lộ trình triển khai chi tiết.</p>
         </div>
-        <RouterLink class="button button-primary" to="/lien-he">
-          Đăng ký tư vấn giải pháp <span>→</span>
+        <RouterLink class="vercel-cta-btn" to="/lien-he">
+          <span>Đăng ký tư vấn giải pháp</span>
+          <span aria-hidden="true">→</span>
         </RouterLink>
       </section>
     </template>
@@ -434,14 +401,21 @@ const filteredArticles = computed(() => {
       <template v-if="selectedArticle">
         <article class="article-detail">
           <div class="article-meta">
-            <span v-if="selectedArticle.label" class="article-tag-badge">{{ selectedArticle.label }}</span>
+            <span class="article-tag-badge">{{ selectedArticle.label }}</span>
             <span>{{ selectedArticle.date }}</span>
-            <template v-if="selectedArticle.readTime"><span>·</span><span>{{ selectedArticle.readTime }}</span></template>
+            <span>·</span>
+            <span>{{ selectedArticle.readTime }}</span>
           </div>
           <h1 class="article-detail-title">{{ selectedArticle.title }}</h1>
-          <img v-if="selectedArticle.imageUrl" class="article-detail-image" :src="selectedArticle.imageUrl" :alt="selectedArticle.imageAlt" />
-          <p v-if="selectedArticle.excerpt" class="article-lead">{{ selectedArticle.excerpt }}</p>
-          <ContentBlocks :blocks="articleView!.blocks" :media="articleView!.media" />
+          <img class="article-detail-image" :src="selectedArticle.imageUrl" :alt="selectedArticle.imageAlt" />
+          <p class="article-lead">{{ selectedArticle.excerpt }}</p>
+          <section v-for="sec in selectedArticle.sections" :key="sec.heading" class="article-detail-section">
+            <h2>{{ sec.heading }}</h2>
+            <p v-for="paragraph in sec.paragraphs" :key="paragraph">{{ paragraph }}</p>
+            <ul v-if="sec.bullets">
+              <li v-for="bullet in sec.bullets" :key="bullet">{{ bullet }}</li>
+            </ul>
+          </section>
           <div class="article-cta-box">
             <div>
               <h3>Cần hỗ trợ về bài viết này?</h3>
@@ -453,51 +427,8 @@ const filteredArticles = computed(() => {
         </article>
       </template>
 
-      <template v-else-if="articleSlug && articleLoading">
-        <div class="empty-state" role="status"><p>Đang tải bài viết…</p></div>
-      </template>
-
-      <template v-else-if="articleSlug">
-        <div class="empty-state">
-          <div class="empty-icon">⌕</div>
-          <h2>Không tìm thấy bài viết</h2>
-          <p>Bài viết có thể đã được gỡ hoặc đổi địa chỉ.</p>
-          <RouterLink class="button button-primary" to="/tin-tuc">Xem tất cả bài viết</RouterLink>
-        </div>
-      </template>
-
       <template v-else>
-        <!-- News Filter & Search Bar -->
-        <div class="news-filter-search">
-          <div class="news-search-input-wrap">
-            <input v-model="newsSearch" placeholder="Tìm kiếm bài viết, hướng dẫn..." aria-label="Tìm bài viết" />
-          </div>
-          <div class="news-categories-chips">
-            <button type="button" class="news-chip" :class="{ active: newsCategory === 'all' }" @click="newsCategory = 'all'">Tất cả</button>
-            <button type="button" class="news-chip" :class="{ active: newsCategory === 'Bản quyền' }" @click="newsCategory = 'Bản quyền'">Bản quyền phần mềm</button>
-            <button type="button" class="news-chip" :class="{ active: newsCategory === 'Bảo mật' }" @click="newsCategory = 'Bảo mật'">Bảo mật &amp; An ninh</button>
-            <button type="button" class="news-chip" :class="{ active: newsCategory === 'Hạ tầng' }" @click="newsCategory = 'Hạ tầng'">Hạ tầng Cloud</button>
-          </div>
-        </div>
-
-        <div v-if="filteredArticles.length" class="news-list">
-          <RouterLink v-for="(article, index) in filteredArticles" :key="article.slug" class="news-row-modern" :to="`/tin-tuc/${article.slug}`">
-            <span class="news-number">0{{ index + 1 }}</span>
-            <div class="news-row-body">
-              <span class="article-index">{{ article.label }} · {{ article.date }} · {{ article.readTime }}</span>
-              <h2>{{ article.title }}</h2>
-              <p>{{ article.excerpt }}</p>
-            </div>
-            <span class="news-arrow-circle">↗</span>
-          </RouterLink>
-        </div>
-
-        <div v-else class="empty-state">
-          <div class="empty-icon">⌕</div>
-          <h2>Không tìm thấy bài viết phù hợp</h2>
-          <p>Thử tìm kiếm với từ khóa khác hoặc xóa bộ lọc.</p>
-          <button type="button" class="button button-primary" @click="newsSearch = ''; newsCategory = 'all'">Xem tất cả bài viết</button>
-        </div>
+        <NewsEditorialFeed />
       </template>
     </template>
 

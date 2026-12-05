@@ -17,6 +17,49 @@ export interface KnowledgeArticle {
 
 export const articles: KnowledgeArticle[] = [
   {
+    slug: 'xu-huong-ai-tu-dong-hoa-doanh-nghiep-2026',
+    label: 'XU HƯỚNG',
+    title: 'Xu hướng AI & Tự động hóa quy trình doanh nghiệp năm 2026',
+    excerpt: 'Từ trợ lý tác vụ nội bộ đến kết nối dữ liệu ERP/CRM theo thời gian thực, doanh nghiệp SME đang ứng dụng AI thực tế ra sao để tối ưu chi phí vận hành.',
+    date: '04.12.2025',
+    readTime: '5 phút đọc',
+    imageUrl: 'https://images.unsplash.com/photo-1677442136019-21780ecad995?auto=format&fit=crop&w=1000&q=80',
+    imageAlt: 'Minh họa trí tuệ nhân tạo và tự động hóa quy trình doanh nghiệp',
+    keyPoints: ['Tự động hóa xử lý chứng từ & báo cáo', 'Kết nối AI trực tiếp vào dữ liệu ERP/CRM', 'Kiểm soát bảo mật và phân quyền dữ liệu nội bộ'],
+    sections: [
+      {
+        heading: 'AI chuyển dịch từ thử nghiệm sang vận hành thực tế',
+        paragraphs: ['Thay vì chỉ dùng công cụ hỏi đáp rời rạc, các doanh nghiệp đang tích hợp AI thẳng vào luồng phê duyệt, tổng hợp công việc và chăm sóc khách hàng để giảm thao tác lặp lại.'],
+        bullets: ['Tự động phân loại yêu cầu hỗ trợ và chuyển đúng bộ phận phụ trách.', 'Tổng hợp báo cáo doanh thu, tồn kho theo ngày thay vì chờ cuối tháng.', 'Chuẩn hóa quy trình nhập liệu giảm sai sót thủ công.'],
+      },
+      {
+        heading: 'Ưu tiên an toàn dữ liệu khi triển khai',
+        paragraphs: ['Doanh nghiệp cần thiết lập ranh giới rõ ràng về dữ liệu được phép đưa vào mô hình AI, phân quyền theo vai trò và lưu nhật ký truy cập đầy đủ.'],
+      },
+    ],
+  },
+  {
+    slug: 'kien-truc-cloud-hybrid-cho-sme',
+    label: 'XU HƯỚNG',
+    title: 'Cloud Hybrid & Tối ưu chi phí hạ tầng máy chủ cho doanh nghiệp vừa',
+    excerpt: 'Kết hợp hạ tầng tại chỗ với Cloud VPS linh hoạt giúp doanh nghiệp vừa đảm bảo chủ quyền dữ liệu nhạy cảm vừa mở rộng nhanh khi tăng tải.',
+    date: '22.11.2025',
+    readTime: '4 phút đọc',
+    imageUrl: 'https://images.unsplash.com/photo-1558494949-ef010cbdcc31?auto=format&fit=crop&w=1000&q=80',
+    imageAlt: 'Hệ thống máy chủ và hạ tầng đám mây doanh nghiệp',
+    keyPoints: ['Cân bằng chi phí cố định và tài nguyên mở rộng', 'Sao lưu đa vùng tăng độ sẵn sàng', 'Giám sát hiệu năng theo thời gian thực'],
+    sections: [
+      {
+        heading: 'Vì sao mô hình Hybrid được ưa chuộng',
+        paragraphs: ['Không phải mọi hệ thống đều cần chuyển hoàn toàn lên đám mây công cộng. Kết hợp máy chủ nội bộ cho dữ liệu lõi và Cloud cho các dịch vụ tiếp xúc khách hàng giúp tối ưu ngân sách dài hạn.'],
+      },
+      {
+        heading: 'Lộ trình chuyển đổi ít rủi ro',
+        paragraphs: ['Bắt đầu từ việc chuẩn hóa sao lưu, tách môi trường thử nghiệm và thiết lập giám sát cảnh báo tự động trước khi mở rộng quy mô.'],
+      },
+    ],
+  },
+  {
     slug: 'cach-cai-dat-phan-mem-ban-quyen',
     label: 'HƯỚNG DẪN',
     title: '5 bước cài đặt phần mềm bản quyền đúng cách',

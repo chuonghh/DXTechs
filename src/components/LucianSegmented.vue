@@ -147,8 +147,8 @@ onMounted(() => {
   bottom: 4px;
   left: 0;
   border-radius: 999px;
-  background: #0062ff;
-  box-shadow: 0 3px 10px rgba(0, 98, 255, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  background: #0066cc;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 4px 14px rgba(0, 102, 204, 0.3);
   pointer-events: none;
   z-index: 1;
 }

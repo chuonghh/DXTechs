@@ -47,8 +47,33 @@ const menuImages = [
   'https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=960&q=80',
 ]
 
+function openSolutionMenu(name: string) {
+  resourceMenuOpen.value = false
+  servicesOpen.value = name
+}
+
+function openResourceMenu() {
+  servicesOpen.value = false
+  resourceMenuOpen.value = true
+}
+
+function closeAllMenus() {
+  servicesOpen.value = false
+  resourceMenuOpen.value = false
+}
+
+function handleMenuFocusOut(event: FocusEvent) {
+  const container = event.currentTarget as HTMLElement | null
+  const next = event.relatedTarget as Node | null
+  if (container && (!next || !container.contains(next))) {
+    closeAllMenus()
+  }
+}
+
 watch(() => route.fullPath, () => {
   if (mobileNavToggle.value) mobileNavToggle.value.open = false
+  closeAllMenus()
+  closeSearch()
 })
 
 function search() {
@@ -91,6 +116,9 @@ function handleHeaderOutsideClick(event: PointerEvent) {
   }
   if (!event.target.closest('.lang-switcher-wrap')) {
     langOpen.value = false
+  }
+  if (!event.target.closest('.main-nav')) {
+    closeAllMenus()
   }
 }
 
@@ -139,21 +167,18 @@ function resourcePath(sectionSlug: string, topicSlug?: string) {
   <div class="announcement">
     <div class="announcement-inner">
       <div class="announcement-contacts">
-        <a href="tel:1900886628">
+        <a href="tel:0971798186">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
           </svg>
-          <span>Hotline: <b>1900 886 628</b></span>
+          <span>Hotline kỹ thuật: <b>0971 798 186</b></span>
         </a>
-        <a href="tel:0971798186">
-          <span>Kỹ thuật: <b>0971 798 186</b></span>
-        </a>
-        <a href="mailto:support@dxtechs.vn">
+        <a href="mailto:info@dxtech.com">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <rect width="20" height="16" x="2" y="4" rx="2"/>
             <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
           </svg>
-          <span>support@dxtechs.vn</span>
+          <span>info@dxtech.com</span>
         </a>
       </div>
       <div class="header-actions">
@@ -311,25 +336,27 @@ function resourcePath(sectionSlug: string, topicSlug?: string) {
       <RouterLink class="brand" to="/" aria-label="DXtechs - Trang chủ">
         <span class="brand-logo-frame"><img class="brand-logo" src="/dxtechs-logo.png" alt="DXtechs" /></span>
       </RouterLink>
-      <nav class="main-nav" aria-label="Điều hướng chính">
-        <RouterLink to="/gioi-thieu">Giới thiệu</RouterLink>
+      <nav class="main-nav" aria-label="Điều hướng chính" @keydown.esc="closeAllMenus">
+        <!-- Tạm ẩn trang Giới thiệu theo yêu cầu -->
+        <RouterLink v-if="false" to="/gioi-thieu">Giới thiệu</RouterLink>
         <div
           v-for="category in navCategories"
           :key="category.name"
           class="solution-nav-menu"
           :class="{ 'is-open': servicesOpen === category.name }"
-          @mouseenter="servicesOpen = category.name"
+          @mouseenter="openSolutionMenu(category.name)"
           @mouseleave="servicesOpen = false"
-          @focusin="servicesOpen = category.name"
+          @focusin="openSolutionMenu(category.name)"
+          @focusout="handleMenuFocusOut"
         >
-          <RouterLink :to="solutionCategoryPath(category)">{{ category.name }}</RouterLink>
+          <RouterLink :to="solutionCategoryPath(category)" @click="closeAllMenus">{{ category.name }}</RouterLink>
           <button
             class="services-menu-toggle"
             type="button"
             :aria-label="`Mở danh mục con ${category.name}`"
             :aria-controls="`solution-menu-${solutionSlug(category.name)}`"
             :aria-expanded="servicesOpen === category.name"
-            @click="servicesOpen = servicesOpen === category.name ? false : category.name"
+            @click="servicesOpen === category.name ? closeAllMenus() : openSolutionMenu(category.name)"
           ><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 6 4.5 4 4.5-4"></path></svg></button>
           <div
             :id="`solution-menu-${solutionSlug(category.name)}`"
@@ -346,60 +373,38 @@ function resourcePath(sectionSlug: string, topicSlug?: string) {
                 @focus="selectSubcategory(category.name, subcategory.name)"
                 @click="selectSubcategory(category.name, subcategory.name)"
               >
-                <svg
-                  v-if="subcategory.name.includes('AI')"
-                  class="menu-ai-sparkle text-cyan-400"
-                  width="13"
-                  height="13"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
-                </svg>
-                <span>{{ subcategory.name }}</span>
+                <span class="mega-cat-label">{{ subcategory.name }}</span>
               </button>
             </div>
             <section v-if="selectedSubcategory(category)" class="solution-mega-detail" aria-live="polite">
-              <img
-                class="solution-mega-image"
-                :src="subcategoryImage(category, selectedSubcategory(category))"
-                :alt="`Hình minh họa ${selectedSubcategory(category).name}`"
-              />
-              <RouterLink
-                class="solution-mega-title"
-                :to="solutionSubcategoryPath(category, selectedSubcategory(category))"
-                @click="servicesOpen = false"
-              >{{ selectedSubcategory(category).name }}</RouterLink>
-              <p class="solution-mega-description">{{ subcategoryDescription(selectedSubcategory(category)) }}</p>
+              <div class="mega-detail-header">
+                <img
+                  class="solution-mega-image"
+                  :src="subcategoryImage(category, selectedSubcategory(category))"
+                  :alt="`Hình minh họa ${selectedSubcategory(category).name}`"
+                />
+                <div class="mega-detail-meta">
+                  <RouterLink
+                    class="solution-mega-title"
+                    :to="solutionSubcategoryPath(category, selectedSubcategory(category))"
+                    @click="closeAllMenus"
+                  >
+                    <span>{{ selectedSubcategory(category).name }}</span>
+                    <span class="mega-title-arrow" aria-hidden="true">→</span>
+                  </RouterLink>
+                  <p class="solution-mega-description">{{ subcategoryDescription(selectedSubcategory(category)) }}</p>
+                </div>
+              </div>
               <div v-if="selectedSubcategory(category).items.length" class="solution-mega-items">
                 <RouterLink
                   v-for="item in selectedSubcategory(category).items"
                   :key="item"
                   class="solution-item-link"
                   :to="solutionItemPath(category, selectedSubcategory(category), item)"
-                  @click="servicesOpen = false"
+                  @click="closeAllMenus"
                 >
                   <span class="solution-item-text">
-                    <svg
-                      v-if="item.includes('AI') || item.includes('chatbot') || item.includes('trợ lý')"
-                      class="item-ai-sparkle text-cyan-400"
-                      width="12"
-                      height="12"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2.2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
-                    </svg>
+                    <span class="mega-item-dot" aria-hidden="true"></span>
                     <span class="item-text-label">{{ item }}</span>
                   </span>
                   <span class="solution-item-arrow" aria-hidden="true">↗</span>
@@ -409,16 +414,23 @@ function resourcePath(sectionSlug: string, topicSlug?: string) {
                 v-else
                 class="solution-mega-cta"
                 :to="solutionSubcategoryPath(category, selectedSubcategory(category))"
-                @click="servicesOpen = false"
-              >Khám phá giải pháp</RouterLink>
+                @click="closeAllMenus"
+              >Khám phá giải pháp <span aria-hidden="true">→</span></RouterLink>
             </section>
           </div>
         </div>
-        <RouterLink to="/du-an">Dự Án</RouterLink>
-        <div class="resource-nav-menu" :class="{ 'is-open': resourceMenuOpen }" @mouseenter="resourceMenuOpen = true" @mouseleave="resourceMenuOpen = false" @focusin="resourceMenuOpen = true">
-          <RouterLink to="/tai-nguyen">Tài Nguyên</RouterLink>
-          <button type="button" class="services-menu-toggle" aria-label="Mở danh mục Tài Nguyên" :aria-expanded="resourceMenuOpen" @click="resourceMenuOpen = !resourceMenuOpen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 6 4.5 4 4.5-4"></path></svg></button>
-          <div class="resource-nav-dropdown" @mouseenter="resourceMenuOpen = true">
+        <RouterLink to="/du-an" @mouseenter="closeAllMenus" @click="closeAllMenus">Dự Án</RouterLink>
+        <div
+          class="resource-nav-menu"
+          :class="{ 'is-open': resourceMenuOpen }"
+          @mouseenter="openResourceMenu"
+          @mouseleave="resourceMenuOpen = false"
+          @focusin="openResourceMenu"
+          @focusout="handleMenuFocusOut"
+        >
+          <RouterLink to="/tai-nguyen" @click="closeAllMenus">Tài Nguyên</RouterLink>
+          <button type="button" class="services-menu-toggle" aria-label="Mở danh mục Tài Nguyên" :aria-expanded="resourceMenuOpen" @click="resourceMenuOpen ? closeAllMenus() : openResourceMenu()"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 6 4.5 4 4.5-4"></path></svg></button>
+          <div class="resource-nav-dropdown" @mouseenter="openResourceMenu">
             <div class="resource-mega-categories" aria-label="Danh mục con Tài Nguyên">
               <button
                 v-for="group in resourceSections"
@@ -431,16 +443,29 @@ function resourcePath(sectionSlug: string, topicSlug?: string) {
               >{{ group.name }}</button>
             </div>
             <section v-for="group in resourceSections.filter((item) => item.slug === activeResourceSection)" :key="group.slug" class="resource-mega-detail" aria-live="polite">
-              <img class="resource-mega-image" :src="group.image" :alt="`Minh họa ${group.name}`" />
-              <RouterLink class="resource-mega-title" :to="resourcePath(group.slug)" @click="resourceMenuOpen = false">{{ group.name }}</RouterLink>
-              <p class="resource-mega-description">{{ group.description }}</p>
+              <div class="mega-detail-header">
+                <img class="resource-mega-image" :src="group.image" :alt="`Minh họa ${group.name}`" />
+                <div class="mega-detail-meta">
+                  <RouterLink class="resource-mega-title" :to="resourcePath(group.slug)" @click="closeAllMenus">
+                    <span>{{ group.name }}</span>
+                    <span class="mega-title-arrow" aria-hidden="true">→</span>
+                  </RouterLink>
+                  <p class="resource-mega-description">{{ group.description }}</p>
+                </div>
+              </div>
               <div class="resource-mega-items">
-                <RouterLink v-for="topic in group.topics" :key="topic.slug" :to="resourcePath(group.slug, topic.slug)" @click="resourceMenuOpen = false">{{ topic.name }}</RouterLink>
+                <RouterLink v-for="topic in group.topics" :key="topic.slug" :to="resourcePath(group.slug, topic.slug)" @click="closeAllMenus">
+                  <span class="solution-item-text">
+                    <span class="mega-item-dot" aria-hidden="true"></span>
+                    <span>{{ topic.name }}</span>
+                  </span>
+                  <span class="solution-item-arrow" aria-hidden="true">↗</span>
+                </RouterLink>
               </div>
             </section>
           </div>
         </div>
-        <RouterLink to="/lien-he">Liên hệ</RouterLink>
+        <RouterLink to="/lien-he" @mouseenter="closeAllMenus" @click="closeAllMenus">Liên hệ</RouterLink>
 
         <!-- Admin Portal Nav Shortcut if Admin -->
         <RouterLink
@@ -523,7 +548,8 @@ function resourcePath(sectionSlug: string, topicSlug?: string) {
           <span>{{ shop.user ? `${shop.user.name} (${shop.user.role})` : 'Đăng nhập / Đăng ký' }}</span>
         </RouterLink>
 
-        <RouterLink to="/gioi-thieu">Giới thiệu</RouterLink>
+        <!-- Tạm ẩn trang Giới thiệu trên mobile nav -->
+        <RouterLink v-if="false" to="/gioi-thieu">Giới thiệu</RouterLink>
         <details v-for="category in navCategories" :key="category.name" class="mobile-services-menu">
           <summary>{{ category.name }}</summary>
           <div class="mobile-services-options">
@@ -551,7 +577,7 @@ function resourcePath(sectionSlug: string, topicSlug?: string) {
             <RouterLink class="mobile-solution-item-link" to="/tai-nguyen/goc-nhin/thuat-ngu-cntt">Thuật Ngữ CNTT</RouterLink>
           </div>
         </details>
-        <RouterLink to="/lien-he">Liên hệ</RouterLink>
+        <RouterLink to="/lien-he" @mouseenter="closeAllMenus" @click="closeAllMenus">Liên hệ</RouterLink>
         <RouterLink to="/tai-nguyen/goc-nhin/tin-tuc">Tin Tức</RouterLink>
       </nav>
     </details>
@@ -1010,7 +1036,7 @@ function resourcePath(sectionSlug: string, topicSlug?: string) {
 }
 
 .lang-menu-option.active .lang-badge {
-  background: #0062ff;
+  background: #0066cc;
   color: #ffffff;
 }
 
