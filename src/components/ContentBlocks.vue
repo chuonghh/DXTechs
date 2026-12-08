@@ -92,6 +92,8 @@ function spanKey(span: Span, index: number) {
 </template>
 
 <style scoped>
+/* Xuống dòng người soạn đã gõ (Shift+Enter hoặc dấu \ cuối dòng) được giữ lại; HTML mặc định sẽ nuốt mất. */
+.article-detail-section p, .cb-callout { white-space: pre-line; }
 .cb-bold { font-weight: 700; }
 .cb-italic { font-style: italic; }
 .cb-figure { margin: 1.5rem 0; }

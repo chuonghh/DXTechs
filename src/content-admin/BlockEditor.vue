@@ -1,9 +1,11 @@
 <script setup lang="ts">
 // Soạn thân bài theo khối (CT-C2, giao diện CT-UI). Mỗi khối một thẻ: kéo ⋮⋮ để đổi chỗ (hoặc ↑ ↓ bằng bàn phím), xoá,
 // chèn khối mới ở giữa qua bảng chọn có biểu tượng. Giữ cú pháp gọn **đậm** *nghiêng* [chữ](link) — không WYSIWYG/HTML (ADR-015).
-import { ref } from 'vue'
+// CT-UI-6 (phản hồi biên tập viên thật): trong khối đoạn văn Enter = đoạn mới, Shift+Enter = xuống dòng mềm, dán nhiều dòng = nhiều
+// đoạn, Backspace ở đầu đoạn = gộp lên; Ctrl+B / Ctrl+I = đậm / nghiêng. Chế độ "Viết nhanh": cả bài là một ô văn bản (xem blocks.ts).
+import { nextTick, ref, toRaw, watch } from 'vue'
 import type { MediaItem } from '../api'
-import { BLOCK_TYPES, emptyBlock, type BlockType, type EditBlock } from './blocks'
+import { BLOCK_TYPES, blocksToQuickText, emptyBlock, isOpaque, quickTextToBlocks, type BlockType, type EditBlock } from './blocks'
 
 const blocks = defineModel<EditBlock[]>({ required: true })
 defineProps<{ media: Record<string, MediaItem> }>()
@@ -70,10 +72,173 @@ function endDrag() {
 }
 
 const meta = (type: BlockType) => BLOCK_TYPES.find((t) => t.type === type)!
+
+// ---------- Soạn nhanh trong khối đoạn văn ----------
+function focusBlock(id: string, caret: number | 'end') {
+  void nextTick(() => {
+    const el = document.querySelector<HTMLTextAreaElement>(`[data-block="${id}"] textarea`)
+    if (!el) return
+    el.focus()
+    const pos = caret === 'end' ? el.value.length : caret
+    el.setSelectionRange(pos, pos)
+  })
+}
+
+function splice(at: number, remove: number, ...add: EditBlock[]) {
+  const next = [...blocks.value]
+  next.splice(at, remove, ...add)
+  blocks.value = next
+}
+
+/** Gõ tiếng Việt kiểu Telex/VNI: Enter đang chốt chữ gõ dở, không phải lệnh tách đoạn. */
+const composing = (e: KeyboardEvent) => e.isComposing || e.keyCode === 229
+
+function onParaKeydown(e: KeyboardEvent, i: number) {
+  if (composing(e)) return
+  const ta = e.target as HTMLTextAreaElement
+  const b = blocks.value[i]!
+  if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault()
+    const before = ta.value.slice(0, ta.selectionStart).replace(/\s+$/, '')
+    const after = ta.value.slice(ta.selectionEnd).replace(/^\s+/, '')
+    const fresh = emptyBlock('paragraph')
+    fresh.text = after
+    b.text = before
+    splice(i + 1, 0, fresh)
+    focusBlock(fresh.id, 0)
+  } else if (e.key === 'Backspace' && ta.selectionStart === 0 && ta.selectionEnd === 0 && i > 0) {
+    const prev = blocks.value[i - 1]!
+    if (prev.type === 'paragraph') {
+      e.preventDefault()
+      const caret = prev.text.length
+      prev.text += b.text
+      splice(i, 1)
+      focusBlock(prev.id, caret)
+    } else if (!b.text) { // đoạn rỗng đứng sau khối khác: xoá luôn cho gọn
+      e.preventDefault()
+      splice(i, 1)
+    }
+  } else {
+    formatShortcut(e)
+  }
+}
+
+/** Dán nhiều dòng (từ Word, Google Docs, WordPress…) ⇒ mỗi dòng một đoạn thay vì dồn vào một ô. */
+function onParaPaste(e: ClipboardEvent, i: number) {
+  const lines = (e.clipboardData?.getData('text/plain') ?? '').replace(/\r\n?/g, '\n').split('\n').map((l) => l.trim()).filter(Boolean)
+  if (lines.length < 2) return // một dòng: dán bình thường
+  e.preventDefault()
+  const ta = e.target as HTMLTextAreaElement
+  const before = ta.value.slice(0, ta.selectionStart)
+  const after = ta.value.slice(ta.selectionEnd)
+  const b = blocks.value[i]!
+  const created = lines.slice(1).map((line) => { const p = emptyBlock('paragraph'); p.text = line; return p })
+  const last = created[created.length - 1]!
+  const caret = last.text.length
+  last.text += after
+  b.text = before + lines[0]
+  splice(i + 1, 0, ...created)
+  focusBlock(last.id, caret)
+}
+
+/** Ctrl/⌘+B ⇒ **đậm**, Ctrl/⌘+I ⇒ *nghiêng* quanh phần đang chọn. execCommand('insertText') giữ được Ctrl+Z (setRangeText thì không). */
+function formatShortcut(e: KeyboardEvent) {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
+  const mark = e.key === 'b' ? '**' : e.key === 'i' ? '*' : null
+  if (!mark) return
+  e.preventDefault()
+  const ta = e.target as HTMLTextAreaElement
+  const { selectionStart: from, selectionEnd: to } = ta
+  const wrapped = `${mark}${ta.value.slice(from, to)}${mark}`
+  if (!document.execCommand('insertText', false, wrapped)) {
+    ta.setRangeText(wrapped, from, to, 'end')
+    ta.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  if (from === to) ta.setSelectionRange(from + mark.length, from + mark.length)
+}
+
+// ---------- Chế độ "Viết nhanh" ----------
+type Mode = 'blocks' | 'quick'
+const MODE_KEY = 'dx-ce-mode'
+function savedMode(): Mode {
+  try { return localStorage.getItem(MODE_KEY) === 'quick' ? 'quick' : 'blocks' } catch { return 'blocks' }
+}
+const mode = ref<Mode>(savedMode())
+const quickText = ref('')
+const quickBox = ref<HTMLTextAreaElement | null>(null)
+/** Khối dạng thẻ (ảnh, ghi chú, nút, hỏi–đáp) theo id — giữ nguyên đối tượng để chọn ảnh vẫn sửa đúng khối. */
+const opaque = new Map<string, EditBlock>()
+/** Mảng khối do chính chế độ này tạo ra: khác với `blocks.value` ⇒ bài vừa được nạp/khôi phục từ bên ngoài ⇒ dựng lại ô chữ. */
+let mine: EditBlock[] | null = null
+
+function seedQuick() {
+  opaque.clear()
+  for (const b of blocks.value) if (isOpaque(b)) opaque.set(b.id, toRaw(b))
+  quickText.value = blocksToQuickText(blocks.value)
+  mine = null
+}
+
+function setMode(next: Mode) {
+  if (next === mode.value) return
+  mode.value = next
+  try { localStorage.setItem(MODE_KEY, next) } catch { /* bỏ qua: chỉ là ghi nhớ lựa chọn */ }
+  if (next === 'quick') seedQuick()
+}
+
+function syncFromQuick() {
+  const next = quickTextToBlocks(quickText.value, opaque, blocks.value.map((b) => toRaw(b)))
+  mine = next
+  blocks.value = next
+}
+
+watch(blocks, (value) => {
+  if (mode.value === 'quick' && toRaw(value) !== mine) seedQuick()
+})
+if (mode.value === 'quick') seedQuick()
+
+/** Chèn một khối ảnh vào ô chữ tại vị trí con trỏ rồi mở bảng chọn ảnh. */
+function quickInsertImage() {
+  const ta = quickBox.value
+  const block = emptyBlock('image')
+  opaque.set(block.id, block)
+  const token = `[[khối ${block.id}: Ảnh — chưa chọn]]`
+  const at = ta ? ta.selectionStart : quickText.value.length
+  const head = quickText.value.slice(0, at).replace(/\n*$/, '')
+  const tail = quickText.value.slice(at).replace(/^\n*/, '')
+  quickText.value = `${head}${head ? '\n\n' : ''}${token}${tail ? '\n\n' : ''}${tail}`
+  syncFromQuick()
+  emit('pickImage', block.id)
+}
 </script>
 
 <template>
   <div class="block-editor">
+    <div class="be-modebar" role="group" aria-label="Cách soạn nội dung">
+      <button type="button" class="chip" :class="{ on: mode === 'blocks' }" :aria-pressed="mode === 'blocks'" @click="setMode('blocks')">▦ Soạn theo khối</button>
+      <button type="button" class="chip" :class="{ on: mode === 'quick' }" :aria-pressed="mode === 'quick'" @click="setMode('quick')">✍ Viết nhanh</button>
+      <span class="be-modehint">{{ mode === 'quick' ? 'Gõ liền một mạch, Enter là sang đoạn mới.' : 'Enter trong đoạn văn tạo đoạn mới · Shift+Enter xuống dòng trong cùng đoạn.' }}</span>
+    </div>
+
+    <template v-if="mode === 'quick'">
+      <div class="be-quick-tools">
+        <button type="button" class="btn-outline" @click="quickInsertImage">▣ Chèn ảnh tại con trỏ</button>
+        <details class="be-cheat">
+          <summary>Cách gõ</summary>
+          <ul>
+            <li><code>Enter</code> — đoạn mới · dòng kết thúc bằng <code>\</code> — xuống dòng trong cùng đoạn</li>
+            <li><code>## Tiêu đề lớn</code> · <code>### Tiêu đề nhỏ</code></li>
+            <li><code>- mục</code> gạch đầu dòng · <code>1. mục</code> đánh số (các dòng liền nhau là một danh sách; dòng trống để ngắt)</li>
+            <li><code>&gt; trích dẫn</code> (dòng cuối <code>&gt; — Nguồn</code> là nguồn)</li>
+            <li><code>**đậm**</code> · <code>*nghiêng*</code> · <code>[chữ](/duong-dan)</code> — hoặc bôi đen rồi Ctrl+B / Ctrl+I</li>
+            <li><code>[[khối …]]</code> là ảnh/ghi chú/nút/hỏi–đáp: đừng sửa chữ trong đó; cắt dán dòng này để đổi chỗ, xoá dòng để bỏ khối, sửa nội dung ở chế độ Soạn theo khối</li>
+          </ul>
+        </details>
+      </div>
+      <textarea ref="quickBox" v-model="quickText" class="ce-input be-quick" spellcheck="true" aria-label="Nội dung bài viết"
+        placeholder="Bắt đầu viết… mỗi lần Enter là một đoạn mới." @input="syncFromQuick" @keydown="(e) => !composing(e) && formatShortcut(e)" />
+    </template>
+
+    <template v-else>
     <p class="be-hint">Định dạng trong đoạn chữ: <code>**đậm**</code> · <code>*nghiêng*</code> · <code>[chữ](/duong-dan)</code> hoặc <code>[chữ](https://…)</code>. Không dùng HTML.</p>
 
     <template v-for="(b, i) in blocks" :key="b.id">
@@ -98,7 +263,8 @@ const meta = (type: BlockType) => BLOCK_TYPES.find((t) => t.type === type)!
             <input v-model="b.text" class="ce-input be-heading-input" :class="`lv${b.level}`" maxlength="200" placeholder="Nội dung tiêu đề" aria-label="Nội dung tiêu đề" />
           </div>
 
-          <textarea v-else-if="b.type === 'paragraph'" v-model="b.text" class="ce-input" rows="3" maxlength="5000" placeholder="Nội dung đoạn văn" aria-label="Nội dung đoạn văn" />
+          <textarea v-else-if="b.type === 'paragraph'" v-model="b.text" class="ce-input be-para" rows="2" maxlength="5000" placeholder="Nội dung đoạn văn — Enter để sang đoạn mới" aria-label="Nội dung đoạn văn"
+            @keydown="onParaKeydown($event, i)" @paste="onParaPaste($event, i)" />
 
           <template v-else-if="b.type === 'list'">
             <label class="ce-check"><input v-model="b.ordered" type="checkbox" /> Danh sách đánh số</label>
@@ -157,7 +323,7 @@ const meta = (type: BlockType) => BLOCK_TYPES.find((t) => t.type === type)!
     <div v-if="dropAt === blocks.length && dragFrom !== null" class="be-drop-line" aria-hidden="true" />
 
     <div v-if="!blocks.length" class="be-empty">
-      <p>Bài chưa có nội dung — chọn khối đầu tiên:</p>
+      <p>Bài chưa có nội dung. Quen soạn như WordPress? <button type="button" class="btn-outline" @click="setMode('quick')">✍ Viết nhanh</button> — hoặc chọn khối đầu tiên:</p>
       <div class="be-palette static">
         <button v-for="t in BLOCK_TYPES" :key="t.type" type="button" class="be-palette-item" @click="insert(t.type, -1)">
           <span class="be-type-icon" aria-hidden="true">{{ t.icon }}</span>
@@ -165,11 +331,22 @@ const meta = (type: BlockType) => BLOCK_TYPES.find((t) => t.type === type)!
         </button>
       </div>
     </div>
+    </template>
   </div>
 </template>
 
 <style scoped>
 .block-editor { display: grid; gap: 6px; }
+.be-modebar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.be-modebar .chip { padding: 6px 14px; font-size: 13px; }
+.be-modehint { margin-left: 6px; font-size: 12px; color: var(--adm-ink-3); }
+.be-quick-tools { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+.be-cheat { flex: 1 1 280px; font-size: 12px; color: var(--adm-ink-2); }
+.be-cheat summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.be-cheat ul { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.be-cheat code, .be-hint code { padding: 1px 5px; border-radius: 6px; background: var(--adm-grid); color: var(--adm-ink-2); }
+.adm .be-quick { min-height: 22em; padding: 16px 18px; border-radius: 18px; font-size: 15px; line-height: 1.7; }
+.adm .be-para { min-height: 3.2em; }
 .be-hint { margin: 0 0 6px; font-size: 12px; color: var(--adm-ink-3); }
 .be-hint code { padding: 1px 5px; border-radius: 6px; background: var(--adm-grid); color: var(--adm-ink-2); }
 .be-block { display: grid; gap: 10px; padding: 12px 14px 14px; border: 1px solid var(--adm-line); border-radius: 18px; background: #fff; transition: box-shadow .2s, opacity .2s; }
