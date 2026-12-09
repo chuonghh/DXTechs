@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import * as authApi from '../api/auth'
 import type { UserProfile } from '../api/auth'
+import { clearAllDrafts } from '../content-admin/localDraft'
 
 /**
  * Trạng thái đăng nhập thật (server PR-8). Thay cho người dùng giả trong localStorage và switchRole() (đã gỡ).
@@ -49,6 +50,8 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function logout() {
+    // Xoá bản nháp soạn bài trước: dù server có phản hồi hay không, máy này không được giữ bài chưa công bố của người vừa thoát.
+    clearAllDrafts()
     try {
       await authApi.logout()
     } catch {
@@ -58,6 +61,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function logoutAll() {
     await authApi.logoutAll()
+    clearAllDrafts()
   }
 
   async function changePassword(currentPassword: string, newPassword: string) {

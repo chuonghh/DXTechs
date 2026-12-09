@@ -47,3 +47,23 @@ export function clearDraft(key: string) {
     /* như trên */
   }
 }
+
+/**
+ * Xoá MỌI bản nháp cục bộ (review R5). Gọi khi người dùng CHỦ ĐỘNG đăng xuất: máy dùng chung thì người sau không đọc được
+ * bài chưa công bố qua DevTools. KHÔNG gọi khi phiên hết hạn — đó đúng là lúc bản nháp cục bộ có giá trị nhất.
+ * Trả về số bản nháp đã xoá.
+ */
+export function clearAllDrafts(): number {
+  try {
+    // Gom khoá trước rồi mới xoá: xoá trong lúc duyệt theo chỉ số sẽ làm lệch chỉ số.
+    const keys: string[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (key?.startsWith(PREFIX)) keys.push(key)
+    }
+    keys.forEach((key) => localStorage.removeItem(key))
+    return keys.length
+  } catch {
+    return 0
+  }
+}
