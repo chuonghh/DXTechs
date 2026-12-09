@@ -1,25 +1,29 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import {
-  staticSolutionCategories as solutionCategories,
+  categorySlugOf,
   solutionCategoryPath,
   solutionSubcategoryPath,
 } from '../data/solutions'
-import { articles } from '../data/articles'
+import { useContentStore } from '../stores/content'
 import EditorialHero from '../components/EditorialHero.vue'
 import CategoryCarousel, { type CategoryCarouselItem } from '../components/CategoryCarousel.vue'
 
-const leadArticle = computed(() => articles[0])
-const feedArticles = computed(() => articles.slice(1, 5))
+// CT-C1: giải pháp + tin tức đọc từ API qua store (dữ liệu cũ hiển thị ngay, thay khi API trả về).
+const content = useContentStore()
+void content.loadSolutions()
+void content.loadNews()
+const articles = computed(() => content.news.slice(0, 6))
+const leadArticle = computed(() => articles.value[0])
+const feedArticles = computed(() => articles.value.slice(1, 5))
 
 function formatCategoryLabel(label: string) {
   const lower = label.toLowerCase()
   return lower.charAt(0).toUpperCase() + lower.slice(1)
 }
 
-// Categories from solutions.ts
-const serviceCategory = computed(() => solutionCategories.find((c) => c.name === 'Dịch vụ'))
-const implementationCategory = computed(() => solutionCategories.find((c) => c.name === 'Tư vấn triển khai'))
+const serviceCategory = computed(() => content.solutions.find((c) => categorySlugOf(c) === 'dich-vu'))
+const implementationCategory = computed(() => content.solutions.find((c) => categorySlugOf(c) === 'tu-van-trien-khai'))
 
 // Curated Unsplash images for services
 const serviceImages = [

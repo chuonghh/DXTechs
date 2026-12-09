@@ -23,6 +23,13 @@ jobs:
           cache: npm
 
       - run: npm ci
+      # Rào chắn B32: các trang tin tức/tài nguyên/trang chủ phải đọc nội dung từ API (stores/content).
+      # Nếu một lần merge ghi đè nhầm bằng bản tĩnh cũ, bước này sẽ báo đỏ thay vì để lên production.
+      - name: Check content pages stay wired to the API
+        run: |
+          for f in src/views/HomeView.vue src/views/InfoView.vue src/views/ResourceView.vue src/components/NewsEditorialFeed.vue; do
+            grep -q "stores/content" "$f" || { echo "::error file=$f::trang này không còn dùng stores/content (nối API nội dung) — kiểm tra merge ghi đè nhầm"; exit 1; }
+          done
       - run: npm run build   # vue-tsc -b && vite build
 
       - uses: actions/upload-artifact@v5

@@ -1,12 +1,17 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { articles } from '../data/articles.ts'
+import { computed, onMounted, ref } from 'vue'
+import { useContentStore } from '../stores/content'
+
+// CT-C1: tin tức đọc từ API qua store (dữ liệu tĩnh hiển thị ngay, thay khi API trả về; API lỗi thì giữ dữ liệu tĩnh).
+const content = useContentStore()
+const articles = computed(() => content.news)
+onMounted(() => void content.loadNews())
 
 const searchQuery = ref('')
 const selectedCategory = ref('all')
 
 const categories = computed(() => {
-  const labels = Array.from(new Set(articles.map((a) => a.label)))
+  const labels = Array.from(new Set(articles.value.map((a) => a.label)))
   return ['all', ...labels]
 })
 
@@ -22,7 +27,7 @@ const categoryLabels: Record<string, string> = {
 
 const filteredArticles = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
-  return articles.filter((article) => {
+  return articles.value.filter((article) => {
     const matchCategory = selectedCategory.value === 'all' || article.label === selectedCategory.value
     const matchQuery = !q
       || article.title.toLowerCase().includes(q)

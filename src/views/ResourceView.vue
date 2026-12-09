@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import LucianButton from '../components/LucianButton.vue'
 import NewsEditorialFeed from '../components/NewsEditorialFeed.vue'
 import PageIntro from '../components/PageIntro.vue'
 import { resourceSections } from '../data/resources.ts'
-import { useShopStore } from '../stores/shop.ts'
+import { useContentStore } from '../stores/content'
 
 const route = useRoute()
-const shop = useShopStore()
 
 const section = computed(() => String(route.params.section || ''))
 const topic = computed(() => String(route.params.topic || ''))
@@ -16,100 +14,15 @@ const topic = computed(() => String(route.params.topic || ''))
 const searchQuery = ref('')
 const selectedGlossaryCategory = ref('all')
 
-const books = [
-  {
-    title: 'The Lean Startup',
-    author: 'Eric Ries',
-    detail: 'Tư duy thử nghiệm tinh gọn, kiểm chứng giả thuyết sản phẩm và rút ngắn chu kỳ phát triển cho doanh nghiệp công nghệ.',
-    link: 'https://books.google.com/books?q=The+Lean+Startup+Eric+Ries',
-    label: 'Khởi nghiệp & Sản phẩm',
-    tag: 'Bán chạy toàn cầu',
-    pages: '336 trang',
-    color: '#0066cc',
-  },
-  {
-    title: 'Inspired: How to Create Tech Products Customers Love',
-    author: 'Marty Cagan',
-    detail: 'Phương pháp xây dựng sản phẩm công nghệ lấy khách hàng làm trọng tâm từ các tập đoàn công nghệ hàng đầu thế giới.',
-    link: 'https://books.google.com/books?q=Inspired+Marty+Cagan',
-    label: 'Quản trị sản phẩm',
-    tag: 'Chuyên gia khuyên đọc',
-    pages: '368 trang',
-    color: '#2997ff',
-  },
-  {
-    title: 'Designing Data-Intensive Applications',
-    author: 'Martin Kleppmann',
-    detail: 'Kiến thức nền tảng và chuyên sâu về hệ thống dữ liệu lớn, kiến trúc phân tán, độ tin cậy và khả năng mở rộng của ứng dụng.',
-    link: 'https://books.google.com/books?q=Designing+Data-Intensive+Applications',
-    label: 'Kiến trúc & Kỹ thuật',
-    tag: 'Kỹ sư phần mềm',
-    pages: '616 trang',
-    color: '#0066cc',
-  },
-  {
-    title: 'Clean Code: A Handbook of Agile Software Craftsmanship',
-    author: 'Robert C. Martin',
-    detail: 'Các nguyên lý, mẫu hình thiết kế và kỹ thuật viết mã sạch, dễ bảo trì, dễ kiểm thử cho lập trình viên chuyên nghiệp.',
-    link: 'https://books.google.com/books?q=Clean+Code+Robert+C+Martin',
-    label: 'Lập trình chuyên nghiệp',
-    tag: 'Kinh điển',
-    pages: '464 trang',
-    color: '#0066cc',
-  },
-]
+// CT-C1: sách, tài liệu, thuật ngữ, tin tức đọc từ API nội dung (dữ liệu cũ hiển thị ngay, thay khi API trả về).
+const content = useContentStore()
+void content.loadResources()
+const books = computed(() => content.books)
+const downloads = computed(() => content.downloads)
+const glossary = computed(() => content.glossary)
 
-const downloads = [
-  {
-    title: 'Bảng Tra Cứu Tối Ưu SEO Kỹ Thuật (SEO Technical Cheat Sheet)',
-    detail: 'Checklist toàn diện rà soát Core Web Vitals, Schema markup, robots.txt, canonical và tối ưu cấu trúc website doanh nghiệp.',
-    link: 'https://developers.google.com/search/docs/fundamentals/seo-starter-guide',
-    label: 'Google Search Central',
-    format: 'PDF · 4.2 MB',
-    downloads: '1.240 lượt tải',
-  },
-  {
-    title: 'Cẩm Nang Hiệu Năng & Khả Năng Truy Cập Web 2026',
-    detail: 'Tài liệu hướng dẫn tối ưu thời gian tải trang, Lighthouse 100/100, tối ưu hình ảnh và khả năng truy cập (a11y).',
-    link: 'https://web.dev/learn/',
-    label: 'Web.dev & Google',
-    format: 'Ebook PDF · 6.8 MB',
-    downloads: '980 lượt tải',
-  },
-  {
-    title: 'OWASP Top 10 — Hướng Dẫn Phòng Ngừa Lỗ Hổng Bảo Mật Web',
-    detail: 'Tổng hợp 10 nhóm rủi ro an ninh mạng phổ biến nhất và giải pháp mã hóa, phòng vệ từ các chuyên gia an toàn thông tin.',
-    link: 'https://owasp.org/www-project-top-ten/',
-    label: 'OWASP Foundation',
-    format: 'Whitepaper PDF · 3.5 MB',
-    downloads: '2.150 lượt tải',
-  },
-  {
-    title: 'Sổ Tay Kiến Trúc Điện Toán Đám Mây & Microservices',
-    detail: 'Mô hình triển khai Cloud, container Docker, Kubernetes và thiết kế hệ thống có tính sẵn sàng cao (High Availability).',
-    link: 'https://vuejs.org/guide/introduction.html',
-    label: 'DXTechs Architecture',
-    format: 'Tài liệu PDF · 8.1 MB',
-    downloads: '1.820 lượt tải',
-  },
-]
-
-const glossary = [
-  { term: 'API', fullName: 'Application Programming Interface', description: 'Giao diện lập trình ứng dụng giúp các hệ thống trao đổi dữ liệu và thực thi tác vụ với nhau một cách bảo mật.', category: 'Phần mềm' },
-  { term: 'Cloud Computing', fullName: 'Điện toán đám mây', description: 'Mô hình cung cấp tài nguyên máy chủ, mạng, lưu trữ và dịch vụ qua Internet theo nhu cầu thực tế.', category: 'Hạ tầng' },
-  { term: 'SaaS', fullName: 'Software as a Service', description: 'Mô hình phân phối phần mềm qua đám mây, người dùng trả phí định kỳ và truy cập qua trình duyệt mà không cần cài đặt phức tạp.', category: 'Giải pháp' },
-  { term: 'PaaS', fullName: 'Platform as a Service', description: 'Nền tảng đám mây cung cấp môi trường hoàn chỉnh để phát triển, chạy và quản lý ứng dụng mà không cần quản trị máy chủ bên dưới.', category: 'Hạ tầng' },
-  { term: 'CI/CD', fullName: 'Continuous Integration / Continuous Delivery', description: 'Quy trình tự động hóa tích hợp mã nguồn, kiểm thử tự động và triển khai phần mềm liên tục lên môi trường sản xuất.', category: 'DevOps' },
-  { term: 'SSL / TLS', fullName: 'Secure Sockets Layer / Transport Layer Security', description: 'Giao thức mã hóa dữ liệu giữa trình duyệt người dùng và máy chủ web, đảm bảo thông tin cá nhân và thanh toán không bị đánh cắp.', category: 'Bảo mật' },
-  { term: 'CDN', fullName: 'Content Delivery Network', description: 'Mạng lưới máy chủ phân tán toàn cầu lưu trữ bản sao dữ liệu tĩnh, giúp website tải nhanh hơn đối với người dùng ở mọi vị trí địa lý.', category: 'Hạ tầng' },
-  { term: 'ERP', fullName: 'Enterprise Resource Planning', description: 'Hệ thống hoạch định nguồn lực doanh nghiệp, kết nối tài chính, nhân sự, chuỗi cung ứng và bán hàng trên một cơ sở dữ liệu duy nhất.', category: 'Doanh nghiệp' },
-  { term: 'CRM', fullName: 'Customer Relationship Management', description: 'Hệ thống quản lý thông tin khách hàng, quy trình bán hàng và chăm sóc hậu mãi giúp tối ưu hóa doanh thu.', category: 'Doanh nghiệp' },
-  { term: 'CMS', fullName: 'Content Management System', description: 'Hệ quản trị nội dung giúp doanh nghiệp tạo, chỉnh sửa và xuất bản nội dung số lên website dễ dàng không cần biết lập trình.', category: 'Website' },
-  { term: 'SEO', fullName: 'Search Engine Optimization', description: 'Tối ưu hóa công cụ tìm kiếm giúp website cải thiện thứ hạng tự nhiên trên Google, thu hút lượt truy cập khách hàng tiềm năng.', category: 'Marketing' },
-  { term: 'Docker & K8s', fullName: 'Containers & Kubernetes', description: 'Công nghệ đóng gói ứng dụng độc lập trong các container và hệ thống điều phối tự động giúp mở rộng linh hoạt theo quy mô.', category: 'DevOps' },
-]
-
-const glossaryCategories = ['all', 'Phần mềm', 'Hạ tầng', 'Giải pháp', 'DevOps', 'Bảo mật', 'Doanh nghiệp']
+// Bộ lọc lĩnh vực sinh từ dữ liệu (biên tập viên thêm lĩnh vực mới không cần sửa code).
+const glossaryCategories = computed(() => ['all', ...new Set(glossary.value.map((item) => item.category).filter(Boolean))])
 
 const selectedSection = computed(() => resourceSections.find((item) => item.slug === section.value))
 const selectedTopic = computed(() => selectedSection.value?.topics.find((item) => item.slug === topic.value))
@@ -120,7 +33,7 @@ const showNewsMain = computed(() => !section.value || isNewsPage.value)
 
 const filteredGlossary = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
-  return glossary.filter((item) => {
+  return glossary.value.filter((item) => {
     const matchesCategory = selectedGlossaryCategory.value === 'all' || item.category === selectedGlossaryCategory.value
     const matchesQuery = !query
       || item.term.toLowerCase().includes(query)
@@ -130,10 +43,6 @@ const filteredGlossary = computed(() => {
     return matchesCategory && matchesQuery
   })
 })
-
-function triggerDownload(itemTitle: string) {
-  shop.notify(`Đang tải xuống tài liệu: ${itemTitle}`)
-}
 </script>
 
 <template>
@@ -159,6 +68,29 @@ function triggerDownload(itemTitle: string) {
         <span>Sách chuyên khảo</span>
       </RouterLink>
     </div>
+
+    <!-- Kiểm tra giấy phép: chỉ dẫn tới kho key thật và cách kiểm tra chính thức của nhà phát hành (CT-3e). -->
+    <section class="license-help-widget" aria-labelledby="license-help-title">
+      <span class="eyebrow">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          <path d="m9 12 2 2 4-4"/>
+        </svg>
+        TIỆN ÍCH CHO KHÁCH HÀNG
+      </span>
+      <h2 id="license-help-title">Kiểm tra giấy phép của bạn</h2>
+      <p>Xem lại key đã mua tại DXTechs, hoặc tự kiểm tra trạng thái kích hoạt ngay trên máy theo cách chính thức của nhà phát hành.</p>
+      <ul class="license-help-steps">
+        <li><strong>Windows 11</strong><span>Cài đặt › Hệ thống › Kích hoạt</span></li>
+        <li><strong>Office</strong><span>Word › Tệp › Tài khoản › Thông tin sản phẩm</span></li>
+        <li><strong>Microsoft 365</strong><span>Tài khoản Microsoft › Dịch vụ &amp; gói đăng ký</span></li>
+      </ul>
+      <div class="license-help-actions">
+        <RouterLink class="button button-primary" to="/don-hang">Xem key đã mua tại DXTechs <span aria-hidden="true">→</span></RouterLink>
+        <RouterLink class="button button-outline" to="/tin-tuc/cach-kiem-tra-windows-office-da-kich-hoat">Hướng dẫn kiểm tra kích hoạt</RouterLink>
+      </div>
+      <p class="license-help-note">DXTechs không thể xác minh key mua ở nơi khác — chỉ nhà phát hành xác nhận được giấy phép khi kích hoạt. Đừng dán key vào các trang "kiểm tra key" không rõ nguồn gốc.</p>
+    </section>
 
     <!-- MAIN NEWS & TRENDS FEED (Default /tai-nguyen and /tai-nguyen/goc-nhin/tin-tuc) -->
     <template v-if="showNewsMain">
@@ -232,7 +164,7 @@ function triggerDownload(itemTitle: string) {
           </div>
           <div class="book-details">
             <div class="book-card-header">
-              <span class="book-index">0{{ index + 1 }}</span>
+              <span class="book-index">{{ String(index + 1).padStart(2, '0') }}</span>
               <span class="book-tag-pill">{{ book.tag }}</span>
             </div>
             <span class="eyebrow">{{ book.label }} · {{ book.pages }}</span>
@@ -260,27 +192,21 @@ function triggerDownload(itemTitle: string) {
                 <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
                 <polyline points="14 2 14 8 20 8"/>
               </svg>
-              {{ resource.format }}
+              {{ resource.format || 'Tài liệu' }}
             </span>
-            <span class="download-count">{{ resource.downloads }}</span>
+            <span v-if="resource.downloads" class="download-count">{{ resource.downloads }}</span>
           </div>
           <span class="eyebrow">{{ resource.label }}</span>
           <h2>{{ resource.title }}</h2>
           <p>{{ resource.detail }}</p>
           <div class="download-actions-row">
-            <LucianButton variant="primary" @click="triggerDownload(resource.title)">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display: inline-block; vertical-align: -2px; margin-right: 6px;">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>
-              </svg>
-              Tải xuống miễn phí
-            </LucianButton>
-            <a class="button button-outline" :href="resource.link" target="_blank" rel="noopener noreferrer">
-              Tài liệu gốc <span>↗</span>
+            <a v-if="resource.link" class="button button-primary" :href="resource.link" target="_blank" rel="noopener noreferrer">
+              Mở tài liệu từ nguồn chính thức <span>↗</span>
             </a>
           </div>
         </article>
       </div>
-      <p class="resource-note">Toàn bộ tài liệu được chọn lọc từ các nguồn phát hành uy tín của ngành công nghệ. Bản quyền thuộc đơn vị xuất bản tương ứng.</p>
+      <p class="resource-note">Tài liệu được chọn lọc từ nguồn phát hành chính thức và mở trực tiếp tại trang của đơn vị phát hành; DXTechs không lưu lại bản sao. Bản quyền thuộc đơn vị xuất bản tương ứng.</p>
     </template>
 
     <!-- GLOSSARY WITH CATEGORY FILTER -->
