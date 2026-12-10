@@ -12153,3 +12153,53 @@ body {
   }
 }
 
+
+/* ==========================================================================
+   ĐIỆN THOẠI ≤ 640px — thanh đầu trang gọn (phản hồi 09/12/2026: "fix lại header")
+   Trước: thanh trên + logo + hàng menu (bị cắt) + ô tìm kiếm + nút menu = 5 hàng, ~263px.
+   Nay: thanh trên 36px + MỘT hàng [logo · tìm kiếm · menu] 56px. Menu chính nằm trong ngăn kéo; tìm kiếm mở ra khi bấm kính lúp.
+   Đặt ở CUỐI tệp: các khối "Apple" phía trên (display:flex cho .main-nav…) ghi đè các quy tắc ≤980px cũ nên phải thắng bằng thứ tự.
+   ========================================================================== */
+.mobile-search-btn { display: none; }
+
+@media (max-width: 640px) {
+  .announcement-inner { min-height: 36px; }
+
+  .header-inner { width: calc(100% - 32px); min-height: 56px; flex-wrap: wrap; justify-content: flex-start; gap: 0 8px; }
+  .brand-logo { width: auto; height: 34px; }
+  .main-nav { display: none; }
+
+  .mobile-search-btn {
+    display: grid; place-items: center; width: 40px; height: 40px; margin: 0 40px 0 auto; padding: 0;
+    border: 0; border-radius: 50%; background: transparent; color: #0f224a; cursor: pointer;
+  }
+  .mobile-search-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-width: 1.9; }
+  .mobile-search-btn.is-active, .mobile-search-btn:active { background: #eef3fb; color: var(--brand-blue, #0066cc); }
+  .mobile-search-btn:focus-visible { outline: 3px solid #2997ff; outline-offset: 2px; }
+
+  /* Ô tìm kiếm: ẩn cho tới khi bấm kính lúp, rồi chiếm một hàng riêng bên dưới logo. */
+  .header-search-wrap { display: none; order: 3; flex: 1 1 100%; min-width: 0; max-width: none; margin: 0 0 10px; }
+  .header-search-wrap.is-mobile-open { display: block; }
+  .header-search { height: 40px; }
+  .header-search input { font-size: 16px; } /* ≥16px: iOS Safari không tự phóng to khi chạm vào ô nhập */
+
+  /* Nút menu nằm CÙNG hàng với logo (tuyệt đối theo thanh đầu trang); ngăn kéo bung xuống dưới như một lớp phủ. */
+  .site-header { position: relative; }
+  .mobile-nav-toggle { display: block; padding: 0; }
+  .mobile-nav-toggle > summary { position: absolute; top: 6px; right: 8px; z-index: 2; width: 44px; height: 44px; }
+  .mobile-nav-toggle[open] > summary { color: var(--brand-blue, #0066cc); }
+  .mobile-nav-toggle[open] > .mobile-nav {
+    position: absolute; top: 100%; right: 0; left: 0; z-index: 30;
+    flex-direction: column; flex-wrap: nowrap; gap: 0; padding: 4px 16px 12px;
+    max-height: calc(100dvh - 100px); overflow-y: auto; overscroll-behavior: contain;
+    border-top: 1px solid #e0e0e0; background: #fff; box-shadow: 0 18px 32px rgba(15, 34, 74, 0.14);
+  }
+  .mobile-nav > a, .mobile-services-menu > summary { display: flex; align-items: center; min-height: 46px; padding: 0; font-size: 15px; font-weight: 600; color: #0f224a; }
+  .mobile-nav > a, .mobile-services-menu { border-bottom: 1px solid #f0f0f0; }
+  /* Nhánh con mở TẠI CHỖ trong ngăn kéo (trước đây position:fixed; top:180px — lệch khi thanh đầu trang đổi chiều cao). */
+  .mobile-services-menu[open] > .mobile-services-options {
+    position: static; width: auto; max-height: none; margin: 0 0 10px; padding: 4px 0 4px 4px;
+    grid-template-columns: 1fr; gap: 2px; border: 0; box-shadow: none; overflow: visible;
+  }
+  .mobile-services-options a { display: block; padding: 8px 0; }
+}

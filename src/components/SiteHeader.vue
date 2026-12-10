@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   type SolutionCategory,
@@ -29,6 +29,9 @@ const activeResourceSection = ref(resourceSections[0].slug)
 const activeSubcategories = ref<Record<string, string>>({})
 const searchText = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const searchOpen = ref(false)
+// Điện thoại: ô tìm kiếm thu gọn thành nút kính lúp để thanh đầu trang chỉ còn một hàng (logo · tìm · menu).
+const mobileSearchOpen = ref(false)
+const searchInput = ref<HTMLInputElement | null>(null)
 const language = ref(localStorage.getItem('dxtechs-language') === 'en' ? 'en' : 'vi')
 const langOpen = ref(false)
 const userMenuOpen = ref(false)
@@ -74,10 +77,23 @@ watch(() => route.fullPath, () => {
   if (mobileNavToggle.value) mobileNavToggle.value.open = false
   closeAllMenus()
   closeSearch()
+  mobileSearchOpen.value = false
 })
+
+async function toggleMobileSearch() {
+  mobileSearchOpen.value = !mobileSearchOpen.value
+  if (mobileSearchOpen.value) {
+    if (mobileNavToggle.value) mobileNavToggle.value.open = false
+    await nextTick()
+    searchInput.value?.focus()
+  } else {
+    closeSearch()
+  }
+}
 
 function search() {
   searchOpen.value = false
+  mobileSearchOpen.value = false
   router.push({ name: 'search', query: searchText.value.trim() ? { q: searchText.value.trim() } : {} })
 }
 
@@ -493,10 +509,20 @@ function resourcePath(sectionSlug: string, topicSlug?: string) {
           <span>Admin Portal</span>
         </RouterLink>
       </nav>
-      <div class="header-search-wrap">
+      <button
+        type="button"
+        class="mobile-search-btn"
+        :class="{ 'is-active': mobileSearchOpen }"
+        :aria-expanded="mobileSearchOpen"
+        aria-label="Tìm kiếm"
+        @click="toggleMobileSearch"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.5 4.5"></path></svg>
+      </button>
+      <div class="header-search-wrap" :class="{ 'is-mobile-open': mobileSearchOpen }">
         <form class="header-search" role="search" @submit.prevent="search">
           <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.5 4.5"></path></svg>
-          <input v-model="searchText" aria-label="Tìm sản phẩm" placeholder="Bạn đang tìm gì?" @focus="openSearch" @keydown.esc.prevent="closeSearch" />
+          <input ref="searchInput" v-model="searchText" aria-label="Tìm sản phẩm" placeholder="Bạn đang tìm gì?" @focus="openSearch" @keydown.esc.prevent="closeSearch" />
           <button v-if="searchText.trim()" type="button" class="header-search-clear" aria-label="Xóa nội dung tìm kiếm" @click="clearSearch">×</button>
           <button type="submit" aria-label="Tìm kiếm">Tìm</button>
         </form>

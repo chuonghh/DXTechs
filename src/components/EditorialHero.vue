@@ -1194,41 +1194,78 @@ onMounted(() => {
 }
 
 @media (max-width: 640px) {
+  /* Phản hồi 09/12/2026: "cho tiêu đề nhỏ lại, button cũng vậy" — màn hình đầu phải thấy được các thẻ giải pháp bên dưới. */
   .editorial-hero {
-    padding: 20px 0 36px 0;
+    padding: 12px 0 28px 0;
   }
 
   .editorial-hero-container {
     padding: 0 16px;
-    gap: 28px;
+    gap: 20px;
   }
 
+  .hero-eyebrow {
+    margin-bottom: 12px;
+    padding: 5px 12px;
+    font-size: 10px;
+  }
+
+  /* Hai dòng thay vì bốn: các .ln xếp cạnh nhau và tự xuống dòng khi không đủ chỗ (màn hẹp vẫn an toàn). */
   .editorial-title {
-    font-size: clamp(28px, 8.2vw, 40px);
-    line-height: 1.24;
-    letter-spacing: -0.015em;
-    gap: 4px;
-    margin-bottom: 16px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    font-size: clamp(21px, 6.4vw, 27px);
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    gap: 2px 0.32em;
+    margin-bottom: 10px;
   }
 
   .editorial-desc {
-    font-size: 14.5px;
-    margin-bottom: 22px;
+    font-size: 13.5px;
+    line-height: 1.5;
+    margin-bottom: 14px;
   }
 
   .editorial-acts {
-    gap: 12px;
-    margin-bottom: 22px;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .editorial-title .ln {
+    flex: 0 0 auto;
+    padding: 1px 0;
   }
 
   .pill-cta,
   .circle-cta-icon,
   .act-secondary {
-    height: 48px;
+    height: 38px;
+    font-size: 12.5px;
+  }
+
+  .pill-cta {
+    padding: 0 12px 0 16px;
   }
 
   .circle-cta-icon {
-    width: 48px;
+    width: 36px;
+  }
+
+  .act-secondary {
+    padding: 0 5px 0 13px;
+    gap: 6px;
+  }
+
+  .arrow-disc {
+    width: 26px;
+    height: 26px;
+  }
+
+  .act-secondary,
+  .hero-cta-duo {
+    flex: 0 0 auto;
   }
 
   .editorial-mosaic {
@@ -1254,9 +1291,13 @@ onMounted(() => {
     display: none;
   }
 
+  .editorial-proofs {
+    gap: 6px;
+  }
+
   .proof-pill {
-    font-size: 11px;
-    padding: 6px 10px;
+    font-size: 10.5px;
+    padding: 5px 9px;
   }
 }
 
