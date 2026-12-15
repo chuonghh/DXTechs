@@ -147,7 +147,7 @@ function resetForm() {
         <aside class="contact-visual-showcase">
           <div class="contact-showcase-top">
             <h2 class="contact-showcase-title">
-              Trao đổi bài toán phần mềm và hạ tầng doanh nghiệp
+              Trao đổi bài toán <span class="contact-title-accent">phần mềm và hạ tầng doanh nghiệp</span>
             </h2>
 
             <p class="contact-showcase-desc">

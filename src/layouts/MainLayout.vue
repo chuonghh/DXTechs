@@ -1,8 +1,15 @@
 <script setup lang="ts">
-import { RouterView } from 'vue-router'
+import { RouterView, type RouteLocationNormalizedLoaded } from 'vue-router'
 import AssistantWidget from '../components/assistant/AssistantWidget.vue'
 import SiteFooter from '../components/SiteFooter.vue'
 import SiteHeader from '../components/SiteHeader.vue'
+
+function resolveRouteKey(currentRoute: RouteLocationNormalizedLoaded) {
+  if (currentRoute.name === 'login' || currentRoute.name === 'register') {
+    return 'auth-shell'
+  }
+  return currentRoute.path
+}
 </script>
 
 <template>
@@ -16,7 +23,7 @@ import SiteHeader from '../components/SiteHeader.vue'
     <main class="main-content shell-dynamic-viewport" id="shell-main-content">
       <RouterView v-slot="{ Component, route: currentRoute }">
         <Transition name="shell-page-fade" mode="out-in">
-          <component :is="Component" :key="currentRoute.path" />
+          <component :is="Component" :key="resolveRouteKey(currentRoute)" />
         </Transition>
       </RouterView>
     </main>
@@ -37,7 +44,7 @@ import SiteHeader from '../components/SiteHeader.vue'
   position: relative;
   background: #ffffff;
   width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .shell-fixed-header {

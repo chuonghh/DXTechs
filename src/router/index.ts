@@ -26,6 +26,9 @@ const router = createRouter({
   scrollBehavior: (to, from, savedPosition) => {
     if (savedPosition) return savedPosition
     if (to.path === from.path) return false
+    if ((to.name === 'login' || to.name === 'register') && (from.name === 'login' || from.name === 'register')) {
+      return false
+    }
     return { top: 0, behavior: 'smooth' }
   },
   routes: [

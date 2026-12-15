@@ -4,10 +4,12 @@ import { useRoute, useRouter } from 'vue-router'
 import PageIntro from '../components/PageIntro.vue'
 import NewsEditorialFeed from '../components/NewsEditorialFeed.vue'
 import LucianNotFoundTypo from '../components/LucianNotFoundTypo.vue'
-import CategoryCarousel, { type CategoryCarouselItem } from '../components/CategoryCarousel.vue'
 import ContentBlocks from '../components/ContentBlocks.vue'
-import { useContentStore, type ArticleView } from '../stores/content'
+import CategoryCarousel, { type CategoryCarouselItem } from '../components/CategoryCarousel.vue'
+import { articles, type KnowledgeArticle } from '../data/articles.ts'
 import { categories } from '../data/products.ts'
+import { useContentStore, type ArticleView } from '../stores/content'
+import { useShopStore } from '../stores/shop'
 
 const infoCategoryCarouselItems = computed<CategoryCarouselItem[]>(() => {
   const images: Record<string, string> = {
@@ -32,35 +34,82 @@ const infoCategoryCarouselItems = computed<CategoryCarouselItem[]>(() => {
 const route = useRoute()
 const router = useRouter()
 const page = computed(() => String(route.name || 'not-found'))
-
-// CT-C1: danh sách tin tức + bài chi tiết đọc từ API (dữ liệu cũ hiển thị ngay, thay khi API trả về).
 const content = useContentStore()
-const articleView = ref<ArticleView | null>(null)
-const articleLoading = ref(false)
-const articleSlug = computed(() => (page.value === 'news' && typeof route.params.slug === 'string' && route.params.slug) || '')
-const selectedArticle = computed(() => articleView.value?.article ?? null)
-let articleRequest: AbortController | undefined
+const shop = useShopStore()
 
-watch(articleSlug, async (slug) => {
-  articleRequest?.abort()
-  articleView.value = null
-  if (!slug) return
-  articleRequest = new AbortController()
-  articleLoading.value = true
-  try {
-    articleView.value = await content.loadArticle(slug, articleRequest.signal)
-    // Slug cũ: API đã chuyển hướng 301 sang bài hiện tại ⇒ đổi URL trên thanh địa chỉ cho khớp (không thêm lịch sử).
-    if (articleView.value && articleView.value.article.slug !== slug) {
-      void router.replace(`/tin-tuc/${articleView.value.article.slug}`)
-    }
-  } catch {
-    // Đã chuyển sang bài khác (request bị huỷ).
-  } finally {
+const newsletterEmail = ref('')
+const newsletterSubscribed = ref(false)
+
+const articleSlug = computed(() => (page.value === 'news' ? String(route.params.slug || '') : ''))
+const staticArticle = computed(() => articles.find((article) => article.slug === articleSlug.value))
+const apiArticleView = ref<ArticleView | null>(null)
+const articleLoading = ref(false)
+let articleAbort: AbortController | null = null
+
+async function fetchArticle(slug: string) {
+  articleAbort?.abort()
+  apiArticleView.value = null
+  if (!slug) {
     articleLoading.value = false
+    return
   }
+  articleAbort = new AbortController()
+  articleLoading.value = !staticArticle.value
+  try {
+    const loaded = await content.loadArticle(slug, articleAbort.signal)
+    if (articleSlug.value === slug) {
+      apiArticleView.value = loaded
+      // Slug cũ: API đã chuyển hướng 301 sang bài hiện tại ⇒ đổi URL trên thanh địa chỉ cho khớp (không thêm lịch sử).
+      if (loaded && loaded.article.slug !== slug) {
+        void router.replace(`/tin-tuc/${loaded.article.slug}`)
+      }
+    }
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === 'AbortError')) {
+      apiArticleView.value = null
+    }
+  } finally {
+    if (articleSlug.value === slug) articleLoading.value = false
+  }
+}
+
+watch(articleSlug, (slug) => {
+  newsletterSubscribed.value = false
+  void fetchArticle(slug)
 }, { immediate: true })
 
-watch(page, (name) => { if (name === 'news') void content.loadNews() }, { immediate: true })
+watch(page, (name) => {
+  if (name === 'news') void content.loadNews()
+}, { immediate: true })
+
+const selectedArticle = computed<KnowledgeArticle | undefined>(() => {
+  if (!articleSlug.value) return undefined
+  return apiArticleView.value?.article || staticArticle.value
+})
+
+const articleBlocks = computed(() => apiArticleView.value?.blocks || [])
+const articleMedia = computed(() => apiArticleView.value?.media || {})
+
+const relatedArticles = computed(() => {
+  const current = selectedArticle.value
+  const pool = (content.news.length ? content.news : articles).filter((item) => item.slug !== current?.slug)
+  if (!current) return pool.slice(0, 4)
+  const sameTopic = pool.filter((item) => item.label === current.label)
+  const others = pool.filter((item) => item.label !== current.label)
+  return [...sameTopic, ...others].slice(0, 4)
+})
+
+function submitNewsletter() {
+  const email = newsletterEmail.value.trim()
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    shop.notify('Vui lòng nhập địa chỉ email hợp lệ để đăng ký bản tin.')
+    return
+  }
+  newsletterSubscribed.value = true
+  newsletterEmail.value = ''
+  shop.notify('Đã đăng ký nhận bản tin DXTechs thành công!')
+}
+
 const activePolicyTab = ref('purchase')
 const selectedProjectCategory = ref('all')
 
@@ -105,8 +154,13 @@ function stopAboutSlideshow() {
   aboutSlideshowTimer = undefined
 }
 
-onMounted(startAboutSlideshow)
-onUnmounted(stopAboutSlideshow)
+onMounted(() => {
+  startAboutSlideshow()
+})
+onUnmounted(() => {
+  stopAboutSlideshow()
+  articleAbort?.abort()
+})
 
 const infoPages: Record<string, { eyebrow: string; title: string; description: string }> = {
   about: {
@@ -198,8 +252,13 @@ const filteredProjects = computed(() => {
 </script>
 
 <template>
-  <div class="content-wrap info-view">
-    <PageIntro :eyebrow="currentPage.eyebrow" :title="currentPage.title" :description="currentPage.description" />
+  <div class="content-wrap info-view" :class="{ 'info-view-article-reader': page === 'news' && !!articleSlug }">
+    <PageIntro
+      v-if="!(page === 'news' && articleSlug)"
+      :eyebrow="currentPage.eyebrow"
+      :title="currentPage.title"
+      :description="currentPage.description"
+    />
 
     <!-- PAGE: ABOUT -->
     <template v-if="page === 'about'">
@@ -437,38 +496,178 @@ const filteredProjects = computed(() => {
 
     <!-- PAGE: NEWS & ARTICLES -->
     <template v-else-if="page === 'news'">
-      <template v-if="selectedArticle">
-        <article class="article-detail">
-          <div class="article-meta">
-            <span v-if="selectedArticle.label" class="article-tag-badge">{{ selectedArticle.label }}</span>
-            <span>{{ selectedArticle.date }}</span>
-            <template v-if="selectedArticle.readTime"><span>·</span><span>{{ selectedArticle.readTime }}</span></template>
+      <template v-if="articleSlug && selectedArticle">
+        <div class="article-reader-page">
+          <nav class="article-breadcrumb" aria-label="Đường dẫn bài viết">
+            <RouterLink to="/" class="article-breadcrumb-home" aria-label="Trang chủ">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+                <path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+              </svg>
+            </RouterLink>
+            <span class="article-breadcrumb-sep" aria-hidden="true">›</span>
+            <RouterLink to="/tai-nguyen">Tài Nguyên</RouterLink>
+            <span class="article-breadcrumb-sep" aria-hidden="true">›</span>
+            <RouterLink to="/tai-nguyen/goc-nhin/tin-tuc">Kiến thức &amp; Bài viết</RouterLink>
+            <span class="article-breadcrumb-sep" aria-hidden="true">›</span>
+            <span class="article-breadcrumb-current">{{ selectedArticle.title }}</span>
+          </nav>
+
+          <div class="article-reader-layout">
+            <article class="article-reader-card">
+              <div class="article-reader-meta">
+                <span v-if="selectedArticle.label" class="article-reader-badge">{{ selectedArticle.label }}</span>
+                <span class="article-reader-meta-item">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
+                    <line x1="16" x2="16" y1="2" y2="6" />
+                    <line x1="8" x2="8" y1="2" y2="6" />
+                    <line x1="3" x2="21" y1="10" y2="10" />
+                  </svg>
+                  <span>{{ selectedArticle.date }}</span>
+                </span>
+                <span v-if="selectedArticle.readTime" class="article-reader-meta-divider" aria-hidden="true">|</span>
+                <span v-if="selectedArticle.readTime" class="article-reader-meta-item">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" />
+                    <polyline points="12 6 12 12 16 14" />
+                  </svg>
+                  <span>{{ selectedArticle.readTime }}</span>
+                </span>
+              </div>
+
+              <h1 class="article-reader-title">{{ selectedArticle.title }}</h1>
+              <p v-if="selectedArticle.excerpt" class="article-reader-lead">{{ selectedArticle.excerpt }}</p>
+
+              <div v-if="selectedArticle.imageUrl" class="article-reader-media">
+                <img :src="selectedArticle.imageUrl" :alt="selectedArticle.imageAlt" />
+              </div>
+
+              <div class="article-reader-body">
+                <template v-if="selectedArticle.sections?.length">
+                  <section v-for="sec in selectedArticle.sections" :key="sec.heading" class="article-reader-section">
+                    <h2>{{ sec.heading }}</h2>
+                    <p v-for="paragraph in sec.paragraphs" :key="paragraph">{{ paragraph }}</p>
+                    <ul v-if="sec.bullets?.length">
+                      <li v-for="bullet in sec.bullets" :key="bullet">{{ bullet }}</li>
+                    </ul>
+                  </section>
+                </template>
+                <ContentBlocks v-else-if="articleBlocks.length" :blocks="articleBlocks" :media="articleMedia" />
+              </div>
+
+              <div class="article-reader-footer">
+                <div class="article-reader-cta">
+                  <div>
+                    <h3>Cần hỗ trợ hoặc tư vấn về chủ đề này?</h3>
+                    <p>Đội ngũ kỹ sư DXTechs sẵn sàng giải đáp thắc mắc và đồng hành triển khai cùng doanh nghiệp của bạn.</p>
+                  </div>
+                  <RouterLink class="button button-primary" to="/lien-he">Liên hệ hỗ trợ <span aria-hidden="true">→</span></RouterLink>
+                </div>
+                <RouterLink class="article-reader-back" to="/tai-nguyen/goc-nhin/tin-tuc">← Quay lại Kiến thức &amp; Bài viết</RouterLink>
+              </div>
+            </article>
+
+            <aside class="article-reader-sidebar" aria-label="Nội dung liên quan và đăng ký bản tin">
+              <div class="article-sidebar-card">
+                <div class="article-sidebar-head">
+                  <span class="article-sidebar-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" />
+                      <path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" />
+                      <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" />
+                    </svg>
+                  </span>
+                  <h2>Bài viết liên quan</h2>
+                </div>
+
+                <div class="article-related-list">
+                  <RouterLink
+                    v-for="rel in relatedArticles"
+                    :key="rel.slug"
+                    class="article-related-item"
+                    :to="`/tin-tuc/${rel.slug}`"
+                  >
+                    <div class="article-related-thumb">
+                      <img :src="rel.imageUrl" :alt="rel.imageAlt" loading="lazy" />
+                    </div>
+                    <div class="article-related-copy">
+                      <span v-if="rel.label" class="article-related-tag">{{ rel.label }}</span>
+                      <h3>{{ rel.title }}</h3>
+                      <div class="article-related-meta">
+                        <span class="article-related-meta-cell">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
+                            <line x1="16" x2="16" y1="2" y2="6" />
+                            <line x1="8" x2="8" y1="2" y2="6" />
+                            <line x1="3" x2="21" y1="10" y2="10" />
+                          </svg>
+                          <span>{{ rel.date }}</span>
+                        </span>
+                        <span v-if="rel.readTime" class="article-related-meta-sep" aria-hidden="true">|</span>
+                        <span v-if="rel.readTime" class="article-related-meta-cell">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10" />
+                            <polyline points="12 6 12 12 16 14" />
+                          </svg>
+                          <span>{{ rel.readTime }}</span>
+                        </span>
+                      </div>
+                    </div>
+                  </RouterLink>
+                </div>
+              </div>
+
+              <div class="article-sidebar-card article-newsletter-card">
+                <div class="article-newsletter-head">
+                  <span class="article-newsletter-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <rect width="20" height="16" x="2" y="4" rx="2" />
+                      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                    </svg>
+                  </span>
+                  <div>
+                    <h2>Nhận bản tin DXTechs</h2>
+                    <p>Cập nhật các bài viết chuyên sâu về bảo mật, sao lưu, cloud và hạ tầng doanh nghiệp.</p>
+                  </div>
+                </div>
+
+                <form class="article-newsletter-form" @submit.prevent="submitNewsletter">
+                  <div class="article-newsletter-input-wrap">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect width="20" height="16" x="2" y="4" rx="2" />
+                      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                    </svg>
+                    <input
+                      v-model="newsletterEmail"
+                      type="email"
+                      placeholder="Nhập email của bạn"
+                      aria-label="Nhập email của bạn"
+                    />
+                  </div>
+                  <button type="submit" class="button button-primary article-newsletter-btn">Đăng ký</button>
+                </form>
+                <p v-if="newsletterSubscribed" class="article-newsletter-status" role="status">
+                  Cảm ơn bạn đã đăng ký nhận bản tin từ DXTechs.
+                </p>
+              </div>
+            </aside>
           </div>
-          <h1 class="article-detail-title">{{ selectedArticle.title }}</h1>
-          <img v-if="selectedArticle.imageUrl" class="article-detail-image" :src="selectedArticle.imageUrl" :alt="selectedArticle.imageAlt" />
-          <p v-if="selectedArticle.excerpt" class="article-lead">{{ selectedArticle.excerpt }}</p>
-          <ContentBlocks :blocks="articleView!.blocks" :media="articleView!.media" />
-          <div class="article-cta-box">
-            <div>
-              <h3>Cần hỗ trợ về bài viết này?</h3>
-              <p>Đội ngũ chuyên viên kỹ thuật DXTechs sẵn sàng giải đáp thắc mắc và hỗ trợ cài đặt cho bạn.</p>
-            </div>
-            <RouterLink class="button button-primary" to="/lien-he">Liên hệ hỗ trợ <span>→</span></RouterLink>
-          </div>
-          <RouterLink class="back-to-shop" to="/tin-tuc">← Quay lại danh sách tin tức &amp; kiến thức</RouterLink>
-        </article>
+        </div>
       </template>
 
       <template v-else-if="articleSlug && articleLoading">
-        <div class="empty-state" role="status"><p>Đang tải bài viết…</p></div>
+        <div class="empty-state" role="status">
+          <p>Đang tải bài viết...</p>
+        </div>
       </template>
 
       <template v-else-if="articleSlug">
         <div class="empty-state">
           <div class="empty-icon">⌕</div>
           <h2>Không tìm thấy bài viết</h2>
-          <p>Bài viết có thể đã được gỡ hoặc đổi địa chỉ.</p>
-          <RouterLink class="button button-primary" to="/tin-tuc">Xem tất cả bài viết</RouterLink>
+          <p>Bài viết có thể đã được gỡ hoặc đường dẫn đã thay đổi.</p>
+          <RouterLink class="button button-primary" to="/tai-nguyen/goc-nhin/tin-tuc">Xem tất cả bài viết</RouterLink>
         </div>
       </template>
 

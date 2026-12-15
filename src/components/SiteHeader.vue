@@ -459,7 +459,11 @@ function resourcePath(sectionSlug: string, topicSlug?: string) {
           @focusin="openResourceMenu"
           @focusout="handleMenuFocusOut"
         >
-          <RouterLink to="/tai-nguyen" @click="closeAllMenus">Tài Nguyên</RouterLink>
+          <RouterLink
+            to="/tai-nguyen"
+            :class="{ 'router-link-active': route.name === 'news' }"
+            @click="closeAllMenus"
+          >Tài Nguyên</RouterLink>
           <button type="button" class="services-menu-toggle" aria-label="Mở danh mục Tài Nguyên" :aria-expanded="resourceMenuOpen" @click="resourceMenuOpen ? closeAllMenus() : openResourceMenu()"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 6 4.5 4 4.5-4"></path></svg></button>
           <div class="resource-nav-dropdown" @mouseenter="openResourceMenu">
             <div class="resource-mega-categories" aria-label="Danh mục con Tài Nguyên">

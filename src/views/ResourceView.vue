@@ -69,29 +69,6 @@ const filteredGlossary = computed(() => {
       </RouterLink>
     </div>
 
-    <!-- Kiểm tra giấy phép: chỉ dẫn tới kho key thật và cách kiểm tra chính thức của nhà phát hành (CT-3e). -->
-    <section class="license-help-widget" aria-labelledby="license-help-title">
-      <span class="eyebrow">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-          <path d="m9 12 2 2 4-4"/>
-        </svg>
-        TIỆN ÍCH CHO KHÁCH HÀNG
-      </span>
-      <h2 id="license-help-title">Kiểm tra giấy phép của bạn</h2>
-      <p>Xem lại key đã mua tại DXTechs, hoặc tự kiểm tra trạng thái kích hoạt ngay trên máy theo cách chính thức của nhà phát hành.</p>
-      <ul class="license-help-steps">
-        <li><strong>Windows 11</strong><span>Cài đặt › Hệ thống › Kích hoạt</span></li>
-        <li><strong>Office</strong><span>Word › Tệp › Tài khoản › Thông tin sản phẩm</span></li>
-        <li><strong>Microsoft 365</strong><span>Tài khoản Microsoft › Dịch vụ &amp; gói đăng ký</span></li>
-      </ul>
-      <div class="license-help-actions">
-        <RouterLink class="button button-primary" to="/don-hang">Xem key đã mua tại DXTechs <span aria-hidden="true">→</span></RouterLink>
-        <RouterLink class="button button-outline" to="/tin-tuc/cach-kiem-tra-windows-office-da-kich-hoat">Hướng dẫn kiểm tra kích hoạt</RouterLink>
-      </div>
-      <p class="license-help-note">DXTechs không thể xác minh key mua ở nơi khác — chỉ nhà phát hành xác nhận được giấy phép khi kích hoạt. Đừng dán key vào các trang "kiểm tra key" không rõ nguồn gốc.</p>
-    </section>
-
     <!-- MAIN NEWS & TRENDS FEED (Default /tai-nguyen and /tai-nguyen/goc-nhin/tin-tuc) -->
     <template v-if="showNewsMain">
       <NewsEditorialFeed />
