@@ -165,28 +165,22 @@ function scrollToTop() {
         </ul>
       </div>
 
-      <!-- Column 3: Tài nguyên & Hỗ trợ -->
+      <!-- Column 3: Tin tức & Hỗ trợ -->
       <div class="footer-col-nav">
         <div class="col-heading-wrap">
           <span class="col-dash" aria-hidden="true"></span>
-          <h3 class="col-title">Tài nguyên &amp; Hỗ trợ</h3>
+          <h3 class="col-title">Tin tức &amp; Hỗ trợ</h3>
         </div>
         <ul class="col-links-list">
           <li>
-            <RouterLink to="/tai-nguyen" class="footer-nav-item">
-              <span>Trung tâm tài nguyên</span>
-              <span class="nav-chevron" aria-hidden="true">›</span>
-            </RouterLink>
-          </li>
-          <li>
-            <RouterLink to="/tai-nguyen?tab=glossary" class="footer-nav-item">
-              <span>Từ điển thuật ngữ CNTT</span>
-              <span class="nav-chevron" aria-hidden="true">›</span>
-            </RouterLink>
-          </li>
-          <li>
-            <RouterLink to="/tai-nguyen/goc-nhin/tin-tuc" class="footer-nav-item">
+            <RouterLink to="/tin-tuc" class="footer-nav-item">
               <span>Tin tức &amp; Xu hướng số</span>
+              <span class="nav-chevron" aria-hidden="true">›</span>
+            </RouterLink>
+          </li>
+          <li>
+            <RouterLink to="/chinh-sach" class="footer-nav-item">
+              <span>Chính sách &amp; Bảo hành</span>
               <span class="nav-chevron" aria-hidden="true">›</span>
             </RouterLink>
           </li>
@@ -415,7 +409,7 @@ function scrollToTop() {
             <span class="bottom-link-sep" aria-hidden="true">|</span>
             <RouterLink :to="{ path: '/chinh-sach', query: { tab: 'privacy' } }">Chính sách bảo mật</RouterLink>
             <span class="bottom-link-sep" aria-hidden="true">|</span>
-            <RouterLink to="/tai-nguyen">Sitemap</RouterLink>
+            <RouterLink to="/tin-tuc">Tin tức</RouterLink>
           </nav>
 
           <!-- Back to Top Button -->

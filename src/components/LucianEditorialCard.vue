@@ -20,7 +20,7 @@ const props = withDefaults(defineProps<Props>(), {
   summary: 'Từ kiểm tra cấu hình thiết bị đến kích hoạt an toàn, các bước chuẩn hóa giúp bảo vệ tài sản số doanh nghiệp.',
   author: 'Lê Minh Trí',
   role: 'Chuyên gia giải pháp DXTechs',
-  to: '/tai-nguyen',
+  to: '/tin-tuc',
 })
 
 const emit = defineEmits<{

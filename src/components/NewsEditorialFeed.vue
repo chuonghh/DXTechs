@@ -210,37 +210,44 @@ function resetFilters() {
 }
 
 .news-filter-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  background: #fafafa;
+  border: 1px solid #eaeaea;
+  border-radius: 999px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.news-filter-pills::-webkit-scrollbar {
+  display: none;
 }
 
 .news-filter-pill {
-  height: 36px;
-  padding: 0 14px;
-  border: 1px solid #e2e8f0;
+  padding: 7px 16px;
   border-radius: 999px;
-  background: #ffffff;
-  color: #475569;
+  border: 0;
+  background: transparent;
+  color: #666666;
   font-family: var(--font-body, 'Inter', sans-serif);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
-  transition: all 0.18s ease;
   white-space: nowrap;
+  transition: color 0.15s ease, background 0.15s ease;
 }
 
 .news-filter-pill:hover {
-  border-color: #cbd5e1;
-  color: #0f224a;
-  background: #f8fafc;
+  color: #000000;
 }
 
 .news-filter-pill.active {
-  background: #0066cc;
-  border-color: #0066cc;
+  background: #000000;
   color: #ffffff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 4px 14px rgba(0, 102, 204, 0.3);
+  font-weight: 600;
 }
 
 /* Featured Lead Story */

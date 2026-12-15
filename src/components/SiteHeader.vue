@@ -9,7 +9,6 @@ import {
   solutionSlug,
   solutionSubcategoryPath,
 } from '../data/solutions'
-import { resourceSections } from '../data/resources'
 import { formatPrice } from '../data/products'
 import { findSearchResults, normalizeSearch, searchEntries, type SearchResult } from '../data/search'
 import { useShopStore } from '../stores/shop'
@@ -24,8 +23,6 @@ void content.loadSolutions()
 const navCategories = computed(() => content.solutions.filter(c => c.name !== 'Sản phẩm'))
 const mobileNavToggle = ref<HTMLDetailsElement | null>(null)
 const servicesOpen = ref<string | false>(false)
-const resourceMenuOpen = ref(false)
-const activeResourceSection = ref(resourceSections[0].slug)
 const activeSubcategories = ref<Record<string, string>>({})
 const searchText = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const searchOpen = ref(false)
@@ -51,18 +48,11 @@ const menuImages = [
 ]
 
 function openSolutionMenu(name: string) {
-  resourceMenuOpen.value = false
   servicesOpen.value = name
-}
-
-function openResourceMenu() {
-  servicesOpen.value = false
-  resourceMenuOpen.value = true
 }
 
 function closeAllMenus() {
   servicesOpen.value = false
-  resourceMenuOpen.value = false
 }
 
 function handleMenuFocusOut(event: FocusEvent) {
@@ -186,10 +176,6 @@ function subcategoryDescription(subcategory: SolutionSubcategory) {
   return subcategory.items.length
     ? `Giải pháp linh hoạt cho ${subcategory.name.toLocaleLowerCase('vi')}, được thiết kế theo mục tiêu và quy trình thực tế của doanh nghiệp.`
     : `Tìm hiểu giải pháp ${subcategory.name.toLocaleLowerCase('vi')} và trao đổi phương án phù hợp với quy mô, quy trình của tổ chức bạn.`
-}
-
-function resourcePath(sectionSlug: string, topicSlug?: string) {
-  return `/tai-nguyen/${sectionSlug}${topicSlug ? `/${topicSlug}` : ''}`
 }
 
 </script>
@@ -451,55 +437,12 @@ function resourcePath(sectionSlug: string, topicSlug?: string) {
           </div>
         </div>
         <RouterLink to="/du-an" @mouseenter="closeAllMenus" @click="closeAllMenus">Dự Án</RouterLink>
-        <div
-          class="resource-nav-menu"
-          :class="{ 'is-open': resourceMenuOpen }"
-          @mouseenter="openResourceMenu"
-          @mouseleave="resourceMenuOpen = false"
-          @focusin="openResourceMenu"
-          @focusout="handleMenuFocusOut"
-        >
-          <RouterLink
-            to="/tai-nguyen"
-            :class="{ 'router-link-active': route.name === 'news' }"
-            @click="closeAllMenus"
-          >Tài Nguyên</RouterLink>
-          <button type="button" class="services-menu-toggle" aria-label="Mở danh mục Tài Nguyên" :aria-expanded="resourceMenuOpen" @click="resourceMenuOpen ? closeAllMenus() : openResourceMenu()"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 6 4.5 4 4.5-4"></path></svg></button>
-          <div class="resource-nav-dropdown" @mouseenter="openResourceMenu">
-            <div class="resource-mega-categories" aria-label="Danh mục con Tài Nguyên">
-              <button
-                v-for="group in resourceSections"
-                :key="group.slug"
-                type="button"
-                :class="{ active: activeResourceSection === group.slug }"
-                @mouseenter="activeResourceSection = group.slug"
-                @focus="activeResourceSection = group.slug"
-                @click="activeResourceSection = group.slug"
-              >{{ group.name }}</button>
-            </div>
-            <section v-for="group in resourceSections.filter((item) => item.slug === activeResourceSection)" :key="group.slug" class="resource-mega-detail" aria-live="polite">
-              <div class="mega-detail-header">
-                <img class="resource-mega-image" :src="group.image" :alt="`Minh họa ${group.name}`" />
-                <div class="mega-detail-meta">
-                  <RouterLink class="resource-mega-title" :to="resourcePath(group.slug)" @click="closeAllMenus">
-                    <span>{{ group.name }}</span>
-                    <span class="mega-title-arrow" aria-hidden="true">→</span>
-                  </RouterLink>
-                  <p class="resource-mega-description">{{ group.description }}</p>
-                </div>
-              </div>
-              <div class="resource-mega-items">
-                <RouterLink v-for="topic in group.topics" :key="topic.slug" :to="resourcePath(group.slug, topic.slug)" @click="closeAllMenus">
-                  <span class="solution-item-text">
-                    <span class="mega-item-dot" aria-hidden="true"></span>
-                    <span>{{ topic.name }}</span>
-                  </span>
-                  <span class="solution-item-arrow" aria-hidden="true">↗</span>
-                </RouterLink>
-              </div>
-            </section>
-          </div>
-        </div>
+        <RouterLink
+          to="/tin-tuc"
+          :class="{ 'router-link-active': route.path.startsWith('/tai-nguyen') || route.name === 'news' }"
+          @mouseenter="closeAllMenus"
+          @click="closeAllMenus"
+        >Tin Tức</RouterLink>
         <RouterLink to="/lien-he" @mouseenter="closeAllMenus" @click="closeAllMenus">Liên hệ</RouterLink>
 
         <!-- Admin Portal Nav Shortcut if Admin -->
@@ -611,19 +554,8 @@ function resourcePath(sectionSlug: string, topicSlug?: string) {
           </div>
         </details>
         <RouterLink to="/du-an">Dự Án</RouterLink>
-        <details class="mobile-services-menu mobile-resource-menu">
-          <summary>Tài Nguyên</summary>
-          <div class="mobile-services-options">
-            <RouterLink class="mobile-subcategory-link" to="/tai-nguyen/tai-lieu">Tài Liệu</RouterLink>
-            <RouterLink class="mobile-solution-item-link" to="/tai-nguyen/tai-lieu/sach">Sách</RouterLink>
-            <RouterLink class="mobile-solution-item-link" to="/tai-nguyen/tai-lieu/download">Download</RouterLink>
-            <RouterLink class="mobile-subcategory-link" to="/tai-nguyen/goc-nhin">Góc nhìn</RouterLink>
-            <RouterLink class="mobile-solution-item-link" to="/tai-nguyen/goc-nhin/tin-tuc">Tin Tức</RouterLink>
-            <RouterLink class="mobile-solution-item-link" to="/tai-nguyen/goc-nhin/thuat-ngu-cntt">Thuật Ngữ CNTT</RouterLink>
-          </div>
-        </details>
+        <RouterLink to="/tin-tuc">Tin Tức</RouterLink>
         <RouterLink to="/lien-he" @mouseenter="closeAllMenus" @click="closeAllMenus">Liên hệ</RouterLink>
-        <RouterLink to="/tai-nguyen/goc-nhin/tin-tuc">Tin Tức</RouterLink>
       </nav>
     </details>
   </header>

@@ -2,7 +2,6 @@
 import { reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import LucianButton from '../components/LucianButton.vue'
-import LucianSwitch from '../components/LucianSwitch.vue'
 import LucianFaqAccordion from '../components/LucianFaqAccordion.vue'
 import Contact3DScene from '../components/Contact3DScene.vue'
 import PageIntro from '../components/PageIntro.vue'
@@ -25,10 +24,6 @@ const preferredTimeOptions = [
   { value: 'evening', label: 'Tối (19:30 – 21:00)' },
   { value: 'urgent', label: 'Khẩn cấp (Trong 15p)' },
 ]
-
-// Remote support toggle
-const needRemoteSupport = ref(false)
-const ultraviewerId = ref('')
 
 // Main headquarters (Đồng Nai)
 const currentCampus = {
@@ -127,8 +122,6 @@ function resetForm() {
   form.phone = ''
   form.service = ''
   form.message = ''
-  ultraviewerId.value = ''
-  needRemoteSupport.value = false
 }
 </script>
 
@@ -209,7 +202,6 @@ function resetForm() {
             <div class="success-detail-box">
               <div><span>Dịch vụ quan tâm:</span> <strong>{{ form.service || 'Tư vấn tổng thể' }}</strong></div>
               <div><span>Khung giờ ưu tiên:</span> <strong>{{ preferredTimeOptions.find(o => o.value === preferredTime)?.label }}</strong></div>
-              <div v-if="needRemoteSupport && ultraviewerId"><span>ID UltraViewer:</span> <code>{{ ultraviewerId }}</code></div>
             </div>
 
             <div class="success-actions">
@@ -327,35 +319,6 @@ function resetForm() {
                     </option>
                   </select>
                 </div>
-              </div>
-            </div>
-
-            <!-- Remote Support Option -->
-            <div class="form-remote-box">
-              <div class="remote-toggle-row">
-                <LucianSwitch
-                  v-model="needRemoteSupport"
-                  label="Cần kỹ sư UltraViewer hỗ trợ kích hoạt trực tiếp"
-                  subtext-on="Đang bật — Kỹ sư sẵn sàng kết nối hỗ trợ từ xa"
-                  subtext-off="Tắt — Bạn chỉ cần nhận mã bản quyền và tài liệu hướng dẫn"
-                />
-              </div>
-              <div v-if="needRemoteSupport" class="remote-id-field">
-                <label class="form-field">
-                  <span class="field-label">ID UltraViewer hoặc AnyDesk (Tùy chọn)</span>
-                  <input
-                    v-model="ultraviewerId"
-                    class="form-input-enhanced"
-                    placeholder="Ví dụ: 45 123 789 (Mật khẩu cung cấp trực tiếp qua điện thoại)"
-                  />
-                </label>
-                <small class="remote-security-note">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display: inline-block; vertical-align: -1px; margin-right: 4px;">
-                    <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/>
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-                  </svg>
-                  DXTechs không bao giờ yêu cầu mật khẩu UltraViewer qua biểu mẫu web để bảo đảm an toàn dữ liệu của bạn.
-                </small>
               </div>
             </div>
 

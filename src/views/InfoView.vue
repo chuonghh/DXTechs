@@ -179,9 +179,9 @@ const infoPages: Record<string, { eyebrow: string; title: string; description: s
     description: 'Quy trình cấp phép minh bạch, cam kết bảo hành trọn đời theo gói, hỗ trợ đổi trả và xuất hóa đơn điện tử VAT.',
   },
   news: {
-    eyebrow: selectedArticle.value ? 'GÓC KIẾN THỨC · HƯỚNG DẪN' : 'GÓC TRI THỨC SỐ',
-    title: selectedArticle.value?.title || 'Tin tức công nghệ & Hướng dẫn kỹ thuật',
-    description: selectedArticle.value?.excerpt || 'Mẹo kích hoạt bản quyền, thủ thuật tối ưu hiệu năng và xu hướng công nghệ mới nhất.',
+    eyebrow: selectedArticle.value ? 'TIN TỨC & KIẾN THỨC' : 'TIN TỨC & XU HƯỚNG',
+    title: selectedArticle.value?.title || 'Tin tức công nghệ & Kiến thức số',
+    description: selectedArticle.value?.excerpt || 'Cập nhật xu hướng chuyển đổi số, bảo mật hạ tầng, phần mềm doanh nghiệp và kinh nghiệm triển khai từ DXTechs.',
   },
   'not-found': {
     eyebrow: 'KHÔNG TÌM THẤY TRANG',
@@ -506,9 +506,7 @@ const filteredProjects = computed(() => {
               </svg>
             </RouterLink>
             <span class="article-breadcrumb-sep" aria-hidden="true">›</span>
-            <RouterLink to="/tai-nguyen">Tài Nguyên</RouterLink>
-            <span class="article-breadcrumb-sep" aria-hidden="true">›</span>
-            <RouterLink to="/tai-nguyen/goc-nhin/tin-tuc">Kiến thức &amp; Bài viết</RouterLink>
+            <RouterLink to="/tin-tuc">Tin Tức</RouterLink>
             <span class="article-breadcrumb-sep" aria-hidden="true">›</span>
             <span class="article-breadcrumb-current">{{ selectedArticle.title }}</span>
           </nav>
@@ -564,7 +562,7 @@ const filteredProjects = computed(() => {
                   </div>
                   <RouterLink class="button button-primary" to="/lien-he">Liên hệ hỗ trợ <span aria-hidden="true">→</span></RouterLink>
                 </div>
-                <RouterLink class="article-reader-back" to="/tai-nguyen/goc-nhin/tin-tuc">← Quay lại Kiến thức &amp; Bài viết</RouterLink>
+                <RouterLink class="article-reader-back" to="/tin-tuc">← Quay lại Tin Tức</RouterLink>
               </div>
             </article>
 
@@ -667,7 +665,7 @@ const filteredProjects = computed(() => {
           <div class="empty-icon">⌕</div>
           <h2>Không tìm thấy bài viết</h2>
           <p>Bài viết có thể đã được gỡ hoặc đường dẫn đã thay đổi.</p>
-          <RouterLink class="button button-primary" to="/tai-nguyen/goc-nhin/tin-tuc">Xem tất cả bài viết</RouterLink>
+          <RouterLink class="button button-primary" to="/tin-tuc">Xem tất cả tin tức</RouterLink>
         </div>
       </template>
 

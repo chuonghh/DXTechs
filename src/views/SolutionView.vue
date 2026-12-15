@@ -1210,7 +1210,7 @@ const relatedCategoriesCarouselItems = computed<CategoryCarouselItem[]>(() => {
       <div class="solution-related-links" style="margin-top: 16px;">
         <RouterLink to="/phan-mem">Phần mềm <span aria-hidden="true">↗</span></RouterLink>
         <RouterLink to="/du-an">Dự Án <span aria-hidden="true">↗</span></RouterLink>
-        <RouterLink to="/tai-nguyen">Tài Nguyên <span aria-hidden="true">↗</span></RouterLink>
+        <RouterLink to="/tin-tuc">Tin Tức <span aria-hidden="true">↗</span></RouterLink>
       </div>
     </section>
   </div>

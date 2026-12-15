@@ -255,7 +255,7 @@ const sampleCustomers = [
           <h2 id="newsroom-heading">Góc nhìn chuyên gia</h2>
           <p class="articles-intro">Cập nhật bài phân tích mới nhất về quản trị doanh nghiệp, bảo mật hạ tầng và kinh nghiệm triển khai phần mềm.</p>
         </div>
-        <RouterLink class="text-link" to="/tai-nguyen/goc-nhin/tin-tuc">Xem tất cả bài viết <span>→</span></RouterLink>
+        <RouterLink class="text-link" to="/tin-tuc">Xem tất cả bài viết <span>→</span></RouterLink>
       </div>
 
       <div class="newsroom-grid">
