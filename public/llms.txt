@@ -1,0 +1,23 @@
+# DXTechs
+
+> DXTechs là đối tác công nghệ chuyên tư vấn triển khai hệ thống quản trị doanh nghiệp (ERP, MES, MRP), phát triển phần mềm may đo, tự động hóa AI, hạ tầng Cloud và đào tạo ứng dụng AI cho doanh nghiệp tại Việt Nam.
+
+## Lĩnh vực & Từ khóa trọng tâm
+- **Tư vấn triển khai hệ thống:** Hệ thống ERP, Hệ thống MES (điều hành sản xuất), Hệ thống MRP (hoạch định nguyên vật liệu), Quản trị doanh nghiệp, Kinh doanh và thương mại, Vận hành & Logistics, AI và tự động hóa doanh nghiệp.
+- **Dịch vụ công nghệ:** Phát triển Website & Web App, Thiết kế UI/UX, AI & Dữ liệu doanh nghiệp, Chuyển đổi số, SEO kỹ thuật & Phân tích hiệu suất.
+- **Đào tạo doanh nghiệp:** Đào tạo AI cơ bản đến nâng cao, Tự động hóa bán hàng & CSKH Fanpage với AI.
+
+## Đường dẫn chính
+- Trang chủ: https://dxtechs.com/
+- Tin tức & Kiến thức công nghệ: https://dxtechs.com/tin-tuc
+- Tư vấn triển khai (ERP, MES, MRP, AI): https://dxtechs.com/giai-phap/tu-van-trien-khai
+- Dịch vụ công nghệ: https://dxtechs.com/giai-phap/dich-vu
+- Đào tạo AI: https://dxtechs.com/giai-phap/dao-tao
+- Dự án tiêu biểu: https://dxtechs.com/du-an
+- Liên hệ tư vấn & Báo giá: https://dxtechs.com/lien-he
+
+## Thông tin liên hệ
+- Website: https://dxtechs.com
+- Email: info@dxtech.com
+- Hotline kỹ thuật: 0971 798 186
+- Địa chỉ: Trảng Dài, Biên Hòa, Đồng Nai, Việt Nam

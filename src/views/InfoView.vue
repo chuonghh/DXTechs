@@ -10,6 +10,7 @@ import { articles, type KnowledgeArticle } from '../data/articles.ts'
 import { categories } from '../data/products.ts'
 import { useContentStore, type ArticleView } from '../stores/content'
 import { useShopStore } from '../stores/shop'
+import { applySeoHead, buildArticleSchemas } from '../composables/useSeoHead'
 
 const infoCategoryCarouselItems = computed<CategoryCarouselItem[]>(() => {
   const images: Record<string, string> = {
@@ -89,6 +90,58 @@ const selectedArticle = computed<KnowledgeArticle | undefined>(() => {
 
 const articleBlocks = computed(() => apiArticleView.value?.blocks || [])
 const articleMedia = computed(() => apiArticleView.value?.media || {})
+
+watch(
+  [page, selectedArticle, apiArticleView, articleBlocks],
+  () => {
+    if (page.value === 'news' && selectedArticle.value) {
+      const art = selectedArticle.value
+      const seoTitle = apiArticleView.value?.seoTitle?.trim() || art.title
+      const seoDesc = apiArticleView.value?.seoDescription?.trim() || art.excerpt
+      const url = `https://dxtechs.com/tin-tuc/${art.slug}`
+      applySeoHead({
+        title: seoTitle,
+        description: seoDesc,
+        path: `/tin-tuc/${art.slug}`,
+        type: 'article',
+        image: art.imageUrl,
+        keywords: [art.label, ...(art.keyPoints ?? [])].filter(Boolean),
+        publishedAt: apiArticleView.value?.publishedAt,
+        updatedAt: apiArticleView.value?.updatedAt,
+        schemas: buildArticleSchemas({
+          title: art.title,
+          description: seoDesc,
+          url,
+          image: art.imageUrl || 'https://dxtechs.com/dxtechs-logo.png',
+          label: art.label,
+          keyPoints: art.keyPoints,
+          publishedAt: apiArticleView.value?.publishedAt,
+          updatedAt: apiArticleView.value?.updatedAt,
+          blocks: articleBlocks.value,
+        }),
+      })
+    } else if (page.value === 'news') {
+      applySeoHead({
+        title: 'Tin tức công nghệ & Kiến thức số',
+        description: 'Cập nhật xu hướng chuyển đổi số, ERP, MES, bảo mật hạ tầng và kinh nghiệm triển khai phần mềm doanh nghiệp từ DXTechs.',
+        path: '/tin-tuc',
+      })
+    } else if (page.value === 'projects') {
+      applySeoHead({
+        title: 'Dự án tiêu biểu & Năng lực triển khai',
+        description: 'Khám phá các dự án chuyển đổi số, ERP, hạ tầng Cloud và cổng thông tin doanh nghiệp do DXTechs thực hiện.',
+        path: '/du-an',
+      })
+    } else if (page.value === 'policies') {
+      applySeoHead({
+        title: 'Chính sách bản quyền & Bảo hành',
+        description: 'Quy trình cấp phép minh bạch, chính sách bảo hành và xuất hóa đơn GTGT tại DXTechs.',
+        path: '/chinh-sach',
+      })
+    }
+  },
+  { immediate: true },
+)
 
 const relatedArticles = computed(() => {
   const current = selectedArticle.value
@@ -542,6 +595,12 @@ const filteredProjects = computed(() => {
               </div>
 
               <div class="article-reader-body">
+                <aside v-if="selectedArticle.keyPoints?.length" class="article-keypoints-box" aria-label="Tóm tắt điểm cốt lõi">
+                  <strong class="article-keypoints-title">Tóm tắt nhanh (Điểm cốt lõi)</strong>
+                  <ul>
+                    <li v-for="point in selectedArticle.keyPoints" :key="point">{{ point }}</li>
+                  </ul>
+                </aside>
                 <template v-if="selectedArticle.sections?.length">
                   <section v-for="sec in selectedArticle.sections" :key="sec.heading" class="article-reader-section">
                     <h2>{{ sec.heading }}</h2>

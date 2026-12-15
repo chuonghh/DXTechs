@@ -130,7 +130,7 @@ const firstName = computed(() => auth.user?.fullName?.split(/\s+/).slice(-1)[0] 
       <template v-if="tab === 'posts'">
         <PostEditor v-if="editing" :key="editing.session" :post-id="editing.id" :new-type="editing.type"
           @saved="onSaved" @deleted="closeEditor" @close="closeEditor" @dirty="editorDirty = $event" />
-        <PostsPanel v-else :summary="summary" @open="openPost" @create="createPost" />
+        <PostsPanel v-else :summary="summary" @open="openPost" @create="createPost" @changed="loadSummary" />
       </template>
       <section v-else-if="tab === 'media'" class="ce-media-tab">
         <div class="panel-intro">

@@ -36,6 +36,10 @@ export interface ArticleView {
   article: KnowledgeArticle
   blocks: ContentBlock[]
   media: Record<string, MediaRef>
+  seoTitle?: string | null
+  seoDescription?: string | null
+  publishedAt?: string
+  updatedAt?: string
 }
 
 const AUDIENCE_PREFIX = /^Đối tượng phù hợp:\s*/i
@@ -212,6 +216,10 @@ export const useContentStore = defineStore('content', () => {
         article: { ...toArticle({ ...post, topic: null }), keyPoints: post.keyPoints },
         blocks: post.blocks,
         media: post.media,
+        seoTitle: post.seoTitle,
+        seoDescription: post.seoDescription,
+        publishedAt: post.publishedAt,
+        updatedAt: post.updatedAt,
       }
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) return null

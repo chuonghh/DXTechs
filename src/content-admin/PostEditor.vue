@@ -26,6 +26,7 @@ import { clearDraft, draftKey, readDraft, writeDraft, type LocalDraft } from './
 import MediaPickerDrawer from './MediaPickerDrawer.vue'
 import { clock, dateTime, DISPLAY_STATUS, displayStatus, PUBLIC_PATH, TYPE_LABELS } from './meta'
 import { suggestSlug, toContentBlocks, toEditBlock, type EditBlock } from './blocks'
+import { analyzeSeoAi, buildSeoAiStarterBlocks } from './seoAi'
 
 const props = defineProps<{ postId: string | null; newType: PostType }>()
 const emit = defineEmits<{ saved: [post: AdminPost]; deleted: []; close: []; dirty: [value: boolean] }>()
@@ -47,6 +48,7 @@ const coverMediaId = ref<string | null>(null)
 const coverImageAlt = ref('')
 const seoTitle = ref('')
 const seoDescription = ref('')
+const focusKeyword = ref('')
 const sortOrder = ref(0)
 const isFeatured = ref(false)
 const blocks = ref<EditBlock[]>([])
@@ -102,6 +104,43 @@ const coverUrl = computed(() => (coverMediaId.value ? media.value[coverMediaId.v
 const seoTitleShown = computed(() => seoTitle.value.trim() || title.value.trim() || 'Tiêu đề bài viết')
 const seoDescShown = computed(() => seoDescription.value.trim() || excerpt.value.trim() || 'Mô tả ngắn hiển thị dưới tiêu đề trong kết quả tìm kiếm.')
 const seoPath = computed(() => `dxtechs.com${PUBLIC_PATH[type.value] ?? '/'}${post.value?.slug ?? slug.value}`)
+const seoAiReport = computed(() =>
+  analyzeSeoAi({
+    title: title.value,
+    slug: post.value?.slug ?? slug.value,
+    excerpt: excerpt.value,
+    seoTitle: seoTitle.value,
+    seoDescription: seoDescription.value,
+    keyPoints: keyPoints.value.split('\n').map((l) => l.trim()).filter(Boolean),
+    blocks: previewBlocks.value,
+    keyword: focusKeyword.value,
+  }),
+)
+
+function quickFillSeoMeta() {
+  if (!seoTitle.value.trim() && title.value.trim()) {
+    seoTitle.value = `${title.value.trim().slice(0, 50)} | DXTechs`.slice(0, 60)
+  }
+  if (!seoDescription.value.trim() && excerpt.value.trim()) {
+    seoDescription.value = excerpt.value.trim().slice(0, 155)
+  }
+  if (!keyPoints.value.trim() && title.value.trim()) {
+    const kw = focusKeyword.value.trim() || title.value.trim()
+    keyPoints.value = [
+      `Giải thích khái niệm và vai trò cốt lõi của ${kw}`,
+      `Quy trình triển khai chuẩn giúp doanh nghiệp tiết kiệm thời gian`,
+      `Lưu ý thực tế và tiêu chí lựa chọn giải pháp tại DXTechs`,
+    ].join('\n')
+  }
+}
+
+function insertSeoAiTemplate() {
+  const starter = buildSeoAiStarterBlocks(title.value, focusKeyword.value)
+  if (!blocks.value.length || window.confirm('Chèn bộ khung SEO AI (Tóm tắt nhanh + H2 câu hỏi + FAQ Schema + CTA) vào cuối bài?')) {
+    blocks.value = [...blocks.value, ...starter]
+    quickFillSeoMeta()
+  }
+}
 
 function fill(p: AdminPost) {
   post.value = p
@@ -564,14 +603,29 @@ onBeforeUnmount(() => {
           </div>
         </details>
 
-        <details class="ce-card">
-          <summary>SEO <small>{{ seoTitle || seoDescription ? 'đã tuỳ chỉnh' : 'dùng mặc định' }}</small></summary>
+        <details class="ce-card" open>
+          <summary>SEO &amp; AI Search (GEO) <span class="ce-seo-badge" :class="seoAiReport.level">{{ seoAiReport.score }}/100</span></summary>
           <div class="ce-card-body">
             <div class="ce-serp" aria-label="Xem trước kết quả tìm kiếm">
               <span class="ce-serp-url">{{ seoPath }}</span>
               <span class="ce-serp-title" :class="{ fallback: !seoTitle.trim() }">{{ seoTitleShown }}</span>
               <span class="ce-serp-desc" :class="{ fallback: !seoDescription.trim() }">{{ seoDescShown }}</span>
             </div>
+            <label class="ce-field">
+              <span>Từ khóa mục tiêu (Google &amp; AI)</span>
+              <input v-model="focusKeyword" class="ce-input" placeholder="VD: hệ thống ERP, phần mềm MES..." />
+            </label>
+            <div class="ce-toolbar-row">
+              <button type="button" class="btn-outline" @click="quickFillSeoMeta">Điền nhanh SEO</button>
+              <button type="button" class="btn-outline" @click="insertSeoAiTemplate">✨ Chèn khung SEO AI</button>
+            </div>
+            <ul class="ce-seo-checklist">
+              <li v-for="chk in seoAiReport.checks" :key="chk.id" :class="{ ok: chk.passed }">
+                <span>{{ chk.passed ? '✓' : '○' }}</span>
+                <span>{{ chk.label }}</span>
+                <small>{{ chk.detail }}</small>
+              </li>
+            </ul>
             <label class="ce-field">
               <span class="ce-counter-row">Tiêu đề SEO <em :class="{ over: seoTitle.length > SEO_TITLE_MAX }">{{ seoTitle.length }}/{{ SEO_TITLE_MAX }}</em></span>
               <input v-model="seoTitle" class="ce-input" maxlength="70" :placeholder="title" />
@@ -681,6 +735,14 @@ onBeforeUnmount(() => {
 .ce-counter-row { display: flex; justify-content: space-between; }
 .ce-counter-row em { font-style: normal; font-weight: 500; color: var(--adm-ink-3); }
 .ce-counter-row em.over { color: var(--adm-critical); font-weight: 700; }
+.ce-seo-badge { margin-left: auto; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.ce-seo-badge.good { background: #dcfce7; color: #166534; }
+.ce-seo-badge.fair { background: #fef3c7; color: #92400e; }
+.ce-seo-badge.low { background: #fee2e2; color: #991b1b; }
+.ce-seo-checklist { list-style: none; margin: 0; padding: 8px 10px; border-radius: 10px; background: #f8fafc; border: 1px solid var(--adm-line); display: grid; gap: 6px; font-size: 12px; color: var(--adm-ink-2); }
+.ce-seo-checklist li { display: flex; align-items: flex-start; gap: 6px; }
+.ce-seo-checklist li.ok { color: #15803d; }
+.ce-seo-checklist li small { margin-left: auto; white-space: nowrap; color: var(--adm-ink-3); }
 
 .ce-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; max-height: 320px; overflow: auto; }
 .ce-timeline li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 10px; align-items: start; font-size: 13px; }

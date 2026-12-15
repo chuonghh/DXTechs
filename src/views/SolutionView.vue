@@ -12,6 +12,7 @@ import {
   subcategorySlugOf,
 } from '../data/solutions.ts'
 import { useContentStore } from '../stores/content'
+import { applySeoHead, buildBaseOrganizationSchema } from '../composables/useSeoHead'
 
 const route = useRoute()
 const relatedTrack = ref<HTMLElement | null>(null)
@@ -785,6 +786,36 @@ const pageDescription = computed(() => {
   }
   return category.value?.description || 'Khám phá các giải pháp công nghệ được tuyển chọn để đồng hành cùng hành trình phát triển số.'
 })
+
+watch(
+  [pageTitle, pageDescription, category, subcategory, solutionItem, () => route.path],
+  () => {
+    const titleParts = [pageTitle.value]
+    if (solutionItem.value && subcategory.value) titleParts.push(subcategory.value.name)
+    else if (subcategory.value && category.value) titleParts.push(category.value.name)
+    const serviceSchema: Record<string, unknown> = {
+      '@context': 'https://schema.org',
+      '@type': 'Service',
+      name: pageTitle.value,
+      description: pageDescription.value,
+      provider: {
+        '@type': 'Organization',
+        name: 'DXTechs',
+        url: 'https://dxtechs.com',
+      },
+      areaServed: 'VN',
+      url: `https://dxtechs.com${route.path}`,
+    }
+    applySeoHead({
+      title: titleParts.join(' · '),
+      description: pageDescription.value,
+      path: route.path,
+      keywords: [pageTitle.value, category.value?.name, subcategory.value?.name].filter((v): v is string => !!v),
+      schemas: [buildBaseOrganizationSchema(), serviceSchema],
+    })
+  },
+  { immediate: true },
+)
 
 function contactPath(service: string, packageName?: string) {
   return { name: 'contact', query: { service, ...(packageName ? { package: packageName } : {}) } }

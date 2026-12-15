@@ -1,0 +1,40 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /quan-tri-noi-dung
+Disallow: /tai-khoan
+Disallow: /don-hang
+Disallow: /gio-hang
+Disallow: /thanh-toan
+Disallow: /dang-nhap
+Disallow: /dang-ky
+
+# Cho phép các trình thu thập dữ liệu tìm kiếm AI & LLM phổ biến đọc nội dung công khai
+User-agent: Googlebot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+Host: https://dxtechs.com

@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import MainLayout from '../layouts/MainLayout.vue'
 import HomeView from '../views/HomeView.vue'
 import { useAuthStore } from '../stores/auth'
+import { applySeoHead } from '../composables/useSeoHead'
 
 // Trang chủ tải ngay; các trang còn lại tách thành chunk riêng và chỉ tải khi người dùng mở,
 // để lần tải đầu không phải kéo toàn bộ ứng dụng (Admin, Checkout, Account... rất lớn).
@@ -117,11 +118,47 @@ router.onError((error, to) => {
   window.location.assign(to.fullPath)
 })
 
-router.afterEach(() => {
+router.afterEach((to) => {
   try {
     sessionStorage.removeItem(CHUNK_RELOAD_KEY)
   } catch {
     // bỏ qua
+  }
+  const routeMetaMap: Record<string, { title: string; description: string; noindex?: boolean }> = {
+    home: {
+      title: 'DXTechs — Giải Pháp Số, ERP, MES & AI Doanh Nghiệp',
+      description: 'DXTechs tư vấn triển khai ERP, MES, MRP, phát triển phần mềm may đo, tự động hóa AI và hạ tầng Cloud cho doanh nghiệp Việt Nam.',
+    },
+    contact: {
+      title: 'Liên hệ tư vấn giải pháp & Báo giá',
+      description: 'Kết nối với chuyên gia DXTechs để được tư vấn lộ trình chuyển đổi số, phần mềm quản trị ERP/MES và ứng dụng AI.',
+    },
+    services: {
+      title: 'Dịch vụ công nghệ & Hạ tầng số',
+      description: 'Danh mục dịch vụ số, điện toán đám mây, bảo mật và phát triển ứng dụng doanh nghiệp.',
+    },
+    software: {
+      title: 'Phần mềm bản quyền chính hãng',
+      description: 'Giải pháp phần mềm bản quyền đầy đủ hóa đơn VAT và hỗ trợ triển khai tại DXTechs.',
+    },
+    admin: { title: 'Quản trị hệ thống', description: 'Bảng điều khiển quản trị DXTechs.', noindex: true },
+    'content-admin': { title: 'Quản trị nội dung SEO AI', description: 'Trình biên tập và xuất bản nội dung DXTechs.', noindex: true },
+    account: { title: 'Tài khoản khách hàng', description: 'Quản lý tài khoản và đơn hàng DXTechs.', noindex: true },
+    orders: { title: 'Đơn hàng', description: 'Lịch sử đơn hàng DXTechs.', noindex: true },
+    cart: { title: 'Giỏ hàng', description: 'Giỏ hàng DXTechs.', noindex: true },
+    checkout: { title: 'Thanh toán', description: 'Thanh toán đơn hàng DXTechs.', noindex: true },
+  }
+  const name = String(to.name || '')
+  if (name === 'news' || name === 'projects' || name === 'policies') return
+  const meta = routeMetaMap[name]
+  if (meta) {
+    applySeoHead({ title: meta.title, description: meta.description, path: to.path, noindex: meta.noindex })
+  } else {
+    applySeoHead({
+      title: 'DXTechs — Giải Pháp Số & Công Nghệ Toàn Diện',
+      description: 'DXTechs đồng hành cùng doanh nghiệp triển khai phần mềm may đo, ERP, MES, MRP, tự động hóa AI và hạ tầng số.',
+      path: to.path,
+    })
   }
 })
 

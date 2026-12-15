@@ -2,11 +2,12 @@
 // Danh sách bài (CT-UI): thẻ số liệu bấm-để-lọc, chip loại bài, ô tìm, bảng theo chuẩn .adm-table, phân trang con trỏ.
 import { computed, onMounted, ref, watch } from 'vue'
 import { ApiError, contentAdmin, type AdminContentSummary, type AdminPostRow, type PostStatusFilter, type PostType } from '../api'
+import BulkPublishDrawer from './BulkPublishDrawer.vue'
 import ContentStatusPill from './ContentStatusPill.vue'
 import { dateTime, DISPLAY_STATUS, displayStatus, relative, TYPE_LABELS, type DisplayStatus } from './meta'
 
 const props = defineProps<{ summary: AdminContentSummary | null }>()
-const emit = defineEmits<{ open: [id: string]; create: [type: PostType] }>()
+const emit = defineEmits<{ open: [id: string]; create: [type: PostType]; changed: [] }>()
 
 const type = ref<PostType | ''>('')
 const status = ref<PostStatusFilter | ''>('')
@@ -16,6 +17,12 @@ const cursor = ref<string | null>(null)
 const loading = ref(false)
 const error = ref('')
 const createMenu = ref<HTMLDetailsElement | null>(null)
+const bulkOpen = ref(false)
+
+function onBulkCompleted() {
+  void load()
+  emit('changed')
+}
 
 const STATS: { id: DisplayStatus; hint: string }[] = [
   { id: 'draft', hint: 'chưa đăng' },
@@ -89,6 +96,7 @@ defineExpose({ reload: () => load() })
           <span aria-hidden="true">⌕</span>
           <input v-model="q" type="search" placeholder="Tìm tiêu đề, nội dung (không dấu cũng được)" aria-label="Tìm bài" />
         </label>
+        <button type="button" class="btn-outline" @click="bulkOpen = true">⚡ Đăng hàng loạt (SEO AI)</button>
         <details ref="createMenu" class="ce-menu">
           <summary class="btn-primary">+ Bài mới</summary>
           <div class="ce-menu-panel" role="menu">
@@ -129,6 +137,7 @@ defineExpose({ reload: () => load() })
       </div>
     </div>
     <button v-if="cursor" type="button" class="btn-outline pp-more" :disabled="loading" @click="load(true)">{{ loading ? 'Đang tải…' : 'Tải thêm' }}</button>
+    <BulkPublishDrawer v-if="bulkOpen" @close="bulkOpen = false" @completed="onBulkCompleted" />
   </section>
 </template>
 
