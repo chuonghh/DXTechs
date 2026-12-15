@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { RouterView } from 'vue-router'
+import AssistantWidget from '../components/assistant/AssistantWidget.vue'
 import SiteFooter from '../components/SiteFooter.vue'
 import SiteHeader from '../components/SiteHeader.vue'
 </script>
@@ -22,6 +23,9 @@ import SiteHeader from '../components/SiteHeader.vue'
 
     <!-- 3. FOOTER DOANH NGHIỆP ĐỒNG BỘ -->
     <SiteFooter />
+
+    <!-- 4. TRỢ LÝ AI TƯ VẤN SẢN PHẨM (ADR-016, tự ẩn khi Assistant:Enabled = false) -->
+    <AssistantWidget />
   </div>
 </template>
 

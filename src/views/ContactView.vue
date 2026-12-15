@@ -15,6 +15,7 @@ const isSubmitting = ref(false)
 
 const requestedService = typeof route.query.service === 'string' ? route.query.service : ''
 const requestedPackage = typeof route.query.package === 'string' ? route.query.package : ''
+const requestedNote = typeof route.query.note === 'string' ? route.query.note : ''
 
 // Time slot segmentation
 const preferredTime = ref('morning')
@@ -45,9 +46,11 @@ const form = reactive({
   email: '',
   phone: '',
   service: requestedService,
-  message: requestedService
-    ? `Tôi quan tâm đến ${requestedService}${requestedPackage ? `, gói ${requestedPackage}` : ''}. Vui lòng tư vấn thêm.`
-    : '',
+  message: requestedNote
+    ? requestedNote
+    : requestedService
+      ? `Tôi quan tâm đến ${requestedService}${requestedPackage ? `, gói ${requestedPackage}` : ''}. Vui lòng tư vấn thêm.`
+      : '',
 })
 
 const contactCards = [

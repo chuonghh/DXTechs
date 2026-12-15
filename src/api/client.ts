@@ -155,6 +155,23 @@ export function apiRequestWithHeaders<T>(path: string, options: RequestOptions =
   )
 }
 
+/**
+ * Mở stream SSE (ví dụ `POST /api/assistant/chat`) qua fetch + ReadableStream để gửi kèm Bearer token,
+ * tự làm mới token khi 401 và parse `ProblemDetails` cho lỗi trước khi mở stream.
+ */
+export function apiStream(
+  path: string,
+  options: RequestOptions,
+  onResponse: (response: Response) => Promise<void>,
+): Promise<void> {
+  const opts: RequestOptions = {
+    timeoutMs: 110_000,
+    ...options,
+    headers: { Accept: 'text/event-stream', ...(options.headers as Record<string, string> | undefined) },
+  }
+  return withAuthRetry(opts, () => send(path, opts, onResponse))
+}
+
 export interface DownloadedFile {
   blob: Blob
   fileName: string
