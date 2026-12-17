@@ -345,6 +345,51 @@ function onMediaLoaded(items: MediaItem[]) {
   media.value = { ...media.value, ...Object.fromEntries(items.map((m) => [m.id, m])) }
 }
 
+// ---------- Tạo nhanh chủ đề ngay trong trình soạn ----------
+const quickTopicOpen = ref(false)
+const quickTopicName = ref('')
+const quickTopicSlug = ref('')
+const quickTopicSlugTouched = ref(false)
+const quickTopicParentId = ref<string | null>(null)
+const quickTopicBusy = ref(false)
+
+watch(quickTopicName, (n) => {
+  if (!quickTopicSlugTouched.value) quickTopicSlug.value = suggestSlug(n)
+})
+
+function toggleQuickTopic() {
+  quickTopicOpen.value = !quickTopicOpen.value
+  quickTopicName.value = ''
+  quickTopicSlug.value = ''
+  quickTopicSlugTouched.value = false
+  quickTopicParentId.value = null
+}
+
+async function createQuickTopic() {
+  if (!quickTopicName.value.trim() || !quickTopicSlug.value.trim() || quickTopicBusy.value) return
+  quickTopicBusy.value = true
+  error.value = ''
+  try {
+    const created = await contentAdmin.createTopic({
+      type: type.value,
+      name: quickTopicName.value.trim(),
+      slug: quickTopicSlug.value.trim(),
+      description: null,
+      parentId: quickTopicParentId.value,
+      sortOrder: 0,
+      isActive: true,
+    })
+    topics.value = [...topics.value, created]
+    topicId.value = created.id
+    quickTopicOpen.value = false
+    message.value = `Đã tạo và chọn chủ đề "${created.name}".`
+  } catch (e) {
+    error.value = describe(e)
+  } finally {
+    quickTopicBusy.value = false
+  }
+}
+
 // ---------- Lịch khai giảng (bài đào tạo) ----------
 const sessionForm = ref({ startsOn: '', endsOn: '', format: 'online' as CourseSession['format'], location: '', seats: '', priceVnd: '', status: 'open' as CourseSession['status'] })
 
@@ -439,6 +484,7 @@ watch(dirty, (d) => emit('dirty', d))
 watch(type, () => {
   // Đổi loại khi tạo bài mới ⇒ chủ đề/bài cha cũ không còn hợp lệ. (Bài đã có: loại cố định, chỉ nạp lại danh sách.)
   if (isNew.value) { topicId.value = null; parentId.value = null }
+  quickTopicOpen.value = false
   void loadLookups()
 })
 
@@ -590,9 +636,25 @@ onBeforeUnmount(() => {
           <summary>Phân loại</summary>
           <div class="ce-card-body">
             <label class="ce-field">Nhãn <input v-model="label" class="ce-input" maxlength="40" placeholder="HƯỚNG DẪN, BẢO MẬT…" /></label>
-            <label class="ce-field">Chủ đề
+            <div class="ce-field">
+              <span class="ce-counter-row">
+                <span>Chủ đề</span>
+                <button type="button" class="ce-link" @click="toggleQuickTopic">{{ quickTopicOpen ? 'Đóng' : '+ Tạo nhanh' }}</button>
+              </span>
               <select v-model="topicId" class="ce-input"><option :value="null">— Không —</option><option v-for="t in topics" :key="t.id" :value="t.id">{{ t.name }}{{ t.isActive ? '' : ' (đang tắt)' }}</option></select>
-            </label>
+            </div>
+            <div v-if="quickTopicOpen" class="ce-quick-topic">
+              <input v-model="quickTopicName" class="ce-input" maxlength="100" placeholder="Tên chủ đề mới" aria-label="Tên chủ đề mới" />
+              <input v-model="quickTopicSlug" class="ce-input mono" maxlength="150" placeholder="slug-chu-de" aria-label="Slug chủ đề mới" @input="quickTopicSlugTouched = true" />
+              <select v-model="quickTopicParentId" class="ce-input" aria-label="Chủ đề cha">
+                <option :value="null">— Là chủ đề gốc —</option>
+                <option v-for="t in topics" :key="t.id" :value="t.id">Thuộc: {{ t.name }}</option>
+              </select>
+              <div class="ce-toolbar-row">
+                <button type="button" class="btn-primary" :disabled="quickTopicBusy || !quickTopicName.trim() || !quickTopicSlug.trim()" @click="createQuickTopic">{{ quickTopicBusy ? 'Đang tạo…' : 'Tạo & chọn' }}</button>
+                <button type="button" class="btn-ghost" :disabled="quickTopicBusy" @click="quickTopicOpen = false">Huỷ</button>
+              </div>
+            </div>
             <label v-if="canHaveParent" class="ce-field">Thuộc trang (hạng mục con)
               <select v-model="parentId" class="ce-input"><option :value="null">— Là trang chính —</option><option v-for="p in parents" :key="p.id" :value="p.id">{{ p.title }}</option></select>
             </label>
@@ -732,7 +794,8 @@ onBeforeUnmount(() => {
 .ce-serp-title { font-size: 18px; line-height: 1.3; color: #1a0dab; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ce-serp-desc { font-size: 13px; line-height: 1.45; color: #4d5156; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ce-serp .fallback { opacity: .55; }
-.ce-counter-row { display: flex; justify-content: space-between; }
+.ce-counter-row { display: flex; justify-content: space-between; align-items: center; }
+.ce-quick-topic { display: grid; gap: 8px; padding: 10px; border: 1px dashed var(--adm-axis); border-radius: 12px; background: #fdfcf9; }
 .ce-counter-row em { font-style: normal; font-weight: 500; color: var(--adm-ink-3); }
 .ce-counter-row em.over { color: var(--adm-critical); font-weight: 700; }
 .ce-seo-badge { margin-left: auto; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }

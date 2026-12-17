@@ -99,6 +99,16 @@ export interface AdminTopic {
   version: number
 }
 
+export interface TopicInput {
+  type: PostType
+  slug: string
+  name: string
+  description: string | null
+  parentId: string | null
+  sortOrder: number
+  isActive: boolean
+}
+
 export interface MediaItem {
   id: string
   url: string
@@ -180,6 +190,9 @@ export const contentAdmin = {
     api.post<AdminPost>(`${base}/posts/${id}/revisions/${revisionId}/restore`, {}, ifMatch(version)),
 
   topics: (type?: PostType) => api.get<AdminTopic[]>(`${base}/topics`, { query: { type } }),
+  createTopic: (input: TopicInput) => api.post<AdminTopic>(`${base}/topics`, input),
+  updateTopic: (id: string, version: number, input: TopicInput) => api.put<AdminTopic>(`${base}/topics/${id}`, input, ifMatch(version)),
+  deleteTopic: (id: string) => api.delete<void>(`${base}/topics/${id}`),
 
   listMedia: (cursor?: string) => api.get<MediaPage>(`${base}/media`, { query: { cursor, limit: 40 } }),
   uploadMedia: (file: File, alt?: string) => {

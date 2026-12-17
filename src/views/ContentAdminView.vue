@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Quản trị nội dung (CT-C2, ADR-015; giao diện CT-UI đồng bộ với /admin): biên tập viên và admin soạn/đăng bài,
 // quản lý ảnh, xử lý đăng ký tư vấn. Quyền thật do server kiểm (policy `content`); editor không thấy đơn hàng/thanh toán.
-// Địa chỉ phản ánh trạng thái màn hình: ?tab=media|leads, ?edit=<id> (đang sửa bài), ?new=<loại> (đang soạn bài mới)
+// Địa chỉ phản ánh trạng thái màn hình: ?tab=topics|media|leads, ?edit=<id> (đang sửa bài), ?new=<loại> (đang soạn bài mới)
 // ⇒ F5 giữ nguyên chỗ đang làm, gửi link "sửa bài này" cho đồng nghiệp được.
 import { computed, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, RouterLink, useRoute, useRouter } from 'vue-router'
@@ -13,11 +13,12 @@ import LeadsPanel from '../content-admin/LeadsPanel.vue'
 import MediaLibrary from '../content-admin/MediaLibrary.vue'
 import PostEditor from '../content-admin/PostEditor.vue'
 import PostsPanel from '../content-admin/PostsPanel.vue'
+import TopicsPanel from '../content-admin/TopicsPanel.vue'
 import { TYPE_LABELS } from '../content-admin/meta'
 import { useAuthStore } from '../stores/auth'
 
-type Tab = 'posts' | 'media' | 'leads'
-const TABS: Tab[] = ['posts', 'media', 'leads']
+type Tab = 'posts' | 'topics' | 'media' | 'leads'
+const TABS: Tab[] = ['posts', 'topics', 'media', 'leads']
 const POST_TYPES = Object.keys(TYPE_LABELS) as PostType[]
 
 const route = useRoute()
@@ -97,6 +98,7 @@ onMounted(() => void loadSummary())
 
 const tabs = computed(() => [
   { id: 'posts' as Tab, label: 'Bài viết', badge: summary.value?.draft ?? 0, hint: 'bản nháp', tone: 'muted' },
+  { id: 'topics' as Tab, label: 'Chủ đề', badge: 0, hint: '', tone: '' },
   { id: 'media' as Tab, label: 'Thư viện ảnh', badge: 0, hint: '', tone: '' },
   { id: 'leads' as Tab, label: 'Đăng ký tư vấn', badge: summary.value?.leadsNew ?? 0, hint: 'đăng ký mới chờ xử lý', tone: 'alert' },
 ])
@@ -132,6 +134,7 @@ const firstName = computed(() => auth.user?.fullName?.split(/\s+/).slice(-1)[0] 
           @saved="onSaved" @deleted="closeEditor" @close="closeEditor" @dirty="editorDirty = $event" />
         <PostsPanel v-else :summary="summary" @open="openPost" @create="createPost" @changed="loadSummary" />
       </template>
+      <TopicsPanel v-else-if="tab === 'topics'" />
       <section v-else-if="tab === 'media'" class="ce-media-tab">
         <div class="panel-intro">
           <h2>Thư viện ảnh</h2>
