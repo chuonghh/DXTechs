@@ -14,6 +14,10 @@ export default defineConfig(({ mode }) => {
       target: env.API_PROXY_TARGET || 'http://localhost:5043',
       changeOrigin: true,
     },
+    '/media': {
+      target: env.MEDIA_PROXY_TARGET || env.API_PROXY_TARGET || 'http://localhost:5043',
+      changeOrigin: true,
+    },
   }
 
   return {

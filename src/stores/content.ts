@@ -14,6 +14,7 @@ import {
   listPosts,
   spansText,
   type ContentBlock,
+  type ListPostsQuery,
   type MediaRef,
   type PostSummary,
   type TopicNode,
@@ -54,14 +55,16 @@ export function formatPostDate(iso: string): string {
 export function toArticle(p: PostSummary): KnowledgeArticle {
   return {
     slug: p.slug,
-    label: p.label ?? '',
+    label: p.label?.trim() || p.topic?.name || 'Tin tức',
+    topicSlug: p.topic?.slug,
+    topicName: p.topic?.name,
     title: p.title,
     excerpt: p.excerpt ?? '',
     date: formatPostDate(p.publishedAt),
     readTime: p.readingMinutes ? `${p.readingMinutes} phút đọc` : '',
     imageUrl: p.cover?.url ?? '',
     imageAlt: p.cover?.alt ?? p.title,
-    keyPoints: [],
+    keyPoints: p.keyPoints ?? [],
     sections: [],
   }
 }
@@ -147,16 +150,46 @@ export function toDownload(p: PostSummary): ResourceDownload {
 
 export const useContentStore = defineStore('content', () => {
   const news = ref<KnowledgeArticle[]>(staticArticles)
+  const newsTopics = ref<TopicNode[]>([])
   const solutions = ref<SolutionCategory[]>(staticSolutionCategories)
   const books = ref<ResourceBook[]>(staticBooks)
   const downloads = ref<ResourceDownload[]>(staticDownloads)
   const glossary = ref<GlossaryTerm[]>(staticGlossary)
+  const resourceTopics = ref<TopicNode[]>([])
+  const pages = ref<KnowledgeArticle[]>([])
   const source = ref<Record<'news' | 'solutions' | 'resources', ContentSource>>({ news: 'static', solutions: 'static', resources: 'static' })
 
   const pending: Partial<Record<string, Promise<void>>> = {}
 
-  /** Chạy một lần mỗi phiên; lỗi ⇒ giữ dữ liệu cũ, lần gọi sau thử lại. */
-  function once(key: string, load: () => Promise<void>): Promise<void> {
+  /** Xoá cache phiên hiện tại để lần đọc kế tiếp nạp ngay dữ liệu mới nhất sau khi Admin đăng/sửa bài. */
+  function invalidate(scope: 'news' | 'solutions' | 'resources' | 'all' = 'all') {
+    if (scope === 'all') {
+      delete pending.news
+      delete pending.solutions
+      delete pending.resources
+      return
+    }
+    delete pending[scope]
+  }
+
+  /** Tải toàn bộ các trang kết quả theo nextCursor để không bao giờ bị cắt mất bài khi số bài > limit. */
+  async function fetchAllPosts(query: ListPostsQuery, maxPages = 20): Promise<PostSummary[]> {
+    const items: PostSummary[] = []
+    let cursor: string | undefined = query.cursor
+    const seenCursors = new Set<string>()
+    for (let pageIndex = 0; pageIndex < maxPages; pageIndex++) {
+      const page = await listPosts({ ...query, cursor })
+      items.push(...page.items)
+      if (!page.nextCursor || seenCursors.has(page.nextCursor)) break
+      seenCursors.add(page.nextCursor)
+      cursor = page.nextCursor
+    }
+    return items
+  }
+
+  /** Chạy một lần mỗi phiên (trừ khi force=true); lỗi ⇒ giữ dữ liệu cũ, lần gọi sau thử lại. */
+  function once(key: string, load: () => Promise<void>, force = false): Promise<void> {
+    if (force) delete pending[key]
     pending[key] ??= load().catch((error) => {
       delete pending[key]
       if (import.meta.env.DEV) console.warn(`[content] ${key}: dùng dữ liệu dự phòng`, error)
@@ -164,17 +197,21 @@ export const useContentStore = defineStore('content', () => {
     return pending[key]!
   }
 
-  function loadNews() {
+  function loadNews(force = false) {
     return once('news', async () => {
-      const page = await listPosts({ type: 'news', limit: 50 })
-      if (page.items.length) {
-        news.value = page.items.map(toArticle)
+      const [items, topics] = await Promise.all([
+        fetchAllPosts({ type: 'news', limit: 50 }),
+        getTopics('news').catch(() => [] as TopicNode[]),
+      ])
+      newsTopics.value = topics
+      if (items.length || source.value.news === 'api') {
+        news.value = items.map(toArticle)
         source.value.news = 'api'
       }
-    })
+    }, force)
   }
 
-  function loadSolutions() {
+  function loadSolutions(force = false) {
     return once('solutions', async () => {
       const [solution, training] = await Promise.all([getTopics('solution'), getTopics('training')])
       // Server cũ (trước CT-2b) chưa có keyPoints/children ⇒ ném lỗi ở đây ⇒ giữ dữ liệu cũ.
@@ -186,23 +223,27 @@ export const useContentStore = defineStore('content', () => {
         solutions.value = categories
         source.value.solutions = 'api'
       }
-    })
+    }, force)
   }
 
-  function loadResources() {
+  function loadResources(force = false) {
     return once('resources', async () => {
-      const [bookPage, downloadPage, glossaryPage] = await Promise.all([
-        listPosts({ type: 'resource', topic: 'sach', sort: 'order', limit: 100, include: 'blocks' }),
-        listPosts({ type: 'resource', topic: 'download', sort: 'order', limit: 100, include: 'blocks' }),
-        listPosts({ type: 'glossary', sort: 'order', limit: 100, include: 'blocks' }),
+      const [bookItems, downloadItems, glossaryItems, resTopics, pageItems] = await Promise.all([
+        fetchAllPosts({ type: 'resource', topic: 'sach', sort: 'order', limit: 100, include: 'blocks' }),
+        fetchAllPosts({ type: 'resource', topic: 'download', sort: 'order', limit: 100, include: 'blocks' }),
+        fetchAllPosts({ type: 'glossary', sort: 'order', limit: 100, include: 'blocks' }),
+        getTopics('resource').catch(() => [] as TopicNode[]),
+        fetchAllPosts({ type: 'page', limit: 50 }).catch(() => [] as PostSummary[]),
       ])
+      resourceTopics.value = resTopics
+      pages.value = pageItems.map(toArticle)
       // Server cũ (trước CT-2b) bỏ qua include=blocks ⇒ thẻ không có khối ⇒ thiếu tác giả/link: giữ dữ liệu cũ.
       const usable = (items: PostSummary[]) => items.length > 0 && items.every((i) => Array.isArray(i.blocks))
-      if (usable(bookPage.items)) books.value = bookPage.items.map(toBook)
-      if (usable(downloadPage.items)) downloads.value = downloadPage.items.map(toDownload)
-      if (usable(glossaryPage.items)) glossary.value = glossaryPage.items.map(toGlossaryTerm)
-      if ([bookPage, downloadPage, glossaryPage].some((p) => usable(p.items))) source.value.resources = 'api'
-    })
+      if (usable(bookItems)) books.value = bookItems.map(toBook)
+      if (usable(downloadItems)) downloads.value = downloadItems.map(toDownload)
+      if (usable(glossaryItems)) glossary.value = glossaryItems.map(toGlossaryTerm)
+      if ([bookItems, downloadItems, glossaryItems].some(usable)) source.value.resources = 'api'
+    }, force)
   }
 
   /**
@@ -212,8 +253,9 @@ export const useContentStore = defineStore('content', () => {
   async function loadArticle(slug: string, signal?: AbortSignal): Promise<ArticleView | null> {
     try {
       const post = await getPost('news', slug, signal)
+      const primaryTopic = post.breadcrumb[0] ?? null
       return {
-        article: { ...toArticle({ ...post, topic: null }), keyPoints: post.keyPoints },
+        article: { ...toArticle({ ...post, topic: primaryTopic }), keyPoints: post.keyPoints },
         blocks: post.blocks,
         media: post.media,
         seoTitle: post.seoTitle,
@@ -229,5 +271,20 @@ export const useContentStore = defineStore('content', () => {
     }
   }
 
-  return { news, solutions, books, downloads, glossary, source, loadNews, loadSolutions, loadResources, loadArticle }
+  return {
+    news,
+    newsTopics,
+    solutions,
+    books,
+    downloads,
+    glossary,
+    resourceTopics,
+    pages,
+    source,
+    invalidate,
+    loadNews,
+    loadSolutions,
+    loadResources,
+    loadArticle,
+  }
 })

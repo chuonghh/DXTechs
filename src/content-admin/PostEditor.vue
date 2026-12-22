@@ -27,6 +27,7 @@ import MediaPickerDrawer from './MediaPickerDrawer.vue'
 import { clock, dateTime, DISPLAY_STATUS, displayStatus, PUBLIC_PATH, TYPE_LABELS } from './meta'
 import { suggestSlug, toContentBlocks, toEditBlock, type EditBlock } from './blocks'
 import { analyzeSeoAi, buildSeoAiStarterBlocks } from './seoAi'
+import { useContentStore } from '../stores/content'
 
 const props = defineProps<{ postId: string | null; newType: PostType }>()
 const emit = defineEmits<{ saved: [post: AdminPost]; deleted: []; close: []; dirty: [value: boolean] }>()
@@ -226,6 +227,7 @@ async function run(action: () => Promise<AdminPost | void>, done: string) {
   const keyBefore = currentKey.value
   try {
     const result = await action()
+    useContentStore().invalidate('all')
     if (result) {
       fill(result)
       emit('saved', result)
@@ -381,6 +383,7 @@ async function createQuickTopic() {
     })
     topics.value = [...topics.value, created]
     topicId.value = created.id
+    useContentStore().invalidate('all')
     quickTopicOpen.value = false
     message.value = `Đã tạo và chọn chủ đề "${created.name}".`
   } catch (e) {

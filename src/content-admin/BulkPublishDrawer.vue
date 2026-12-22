@@ -9,6 +9,7 @@ import {
   SAMPLE_BATCH_MARKDOWN,
   type ParsedBatchArticle,
 } from './seoAi'
+import { useContentStore } from '../stores/content'
 
 const emit = defineEmits<{ close: []; completed: [count: number] }>()
 
@@ -179,7 +180,10 @@ async function runBatch() {
   }
 
   running.value = false
-  if (createdInRun > 0) emit('completed', createdInRun)
+  if (createdInRun > 0) {
+    useContentStore().invalidate('all')
+    emit('completed', createdInRun)
+  }
 }
 </script>
 

@@ -9,6 +9,7 @@ import {
   solutionSlug,
   solutionSubcategoryPath,
 } from '../data/solutions'
+import { resourceSections } from '../data/resources'
 import { formatPrice } from '../data/products'
 import { findSearchResults, normalizeSearch, searchEntries, type SearchResult } from '../data/search'
 import { useShopStore } from '../stores/shop'
@@ -17,12 +18,16 @@ import { useContentStore } from '../stores/content'
 const shop = useShopStore()
 const route = useRoute()
 const router = useRouter()
-// CT-C1: menu Giải pháp đọc cây chủ đề từ API (dữ liệu cũ hiển thị ngay, thay khi API trả về).
+// CT-C1: menu Giải pháp & Tin Tức đọc cây chủ đề từ API (dữ liệu cũ hiển thị ngay, thay khi API trả về).
 const content = useContentStore()
 void content.loadSolutions()
+void content.loadNews()
+void content.loadResources()
 const navCategories = computed(() => content.solutions.filter(c => c.name !== 'Sản phẩm'))
 const mobileNavToggle = ref<HTMLDetailsElement | null>(null)
 const servicesOpen = ref<string | false>(false)
+const resourceMenuOpen = ref(false)
+const activeResourceSection = ref('tin-tuc')
 const activeSubcategories = ref<Record<string, string>>({})
 const searchText = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const searchOpen = ref(false)
@@ -48,11 +53,18 @@ const menuImages = [
 ]
 
 function openSolutionMenu(name: string) {
+  resourceMenuOpen.value = false
   servicesOpen.value = name
+}
+
+function openResourceMenu() {
+  servicesOpen.value = false
+  resourceMenuOpen.value = true
 }
 
 function closeAllMenus() {
   servicesOpen.value = false
+  resourceMenuOpen.value = false
 }
 
 function handleMenuFocusOut(event: FocusEvent) {
@@ -177,6 +189,160 @@ function subcategoryDescription(subcategory: SolutionSubcategory) {
     ? `Giải pháp linh hoạt cho ${subcategory.name.toLocaleLowerCase('vi')}, được thiết kế theo mục tiêu và quy trình thực tế của doanh nghiệp.`
     : `Tìm hiểu giải pháp ${subcategory.name.toLocaleLowerCase('vi')} và trao đổi phương án phù hợp với quy mô, quy trình của tổ chức bạn.`
 }
+
+interface NewsMenuItem {
+  label: string
+  to: string | { path: string; query?: Record<string, string> }
+}
+
+interface NewsMenuGroup {
+  slug: string
+  name: string
+  description: string
+  image: string
+  to: string
+  items: NewsMenuItem[]
+}
+
+const NEWS_LABEL_DISPLAY: Record<string, string> = {
+  'xu huong': 'Xu hướng',
+  'huong dan': 'Hướng dẫn',
+  'bao mat': 'Bảo mật',
+  'giai phap': 'Giải pháp',
+  'cong nghe': 'Công nghệ',
+  'meo hay': 'Mẹo hay',
+  'tin tuc': 'Tin tức',
+}
+
+function normalizeNavKey(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/\s+/g, ' ')
+}
+
+function formatNewsNavLabel(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return 'Tin tức'
+  const norm = normalizeNavKey(trimmed)
+  if (NEWS_LABEL_DISPLAY[norm]) return NEWS_LABEL_DISPLAY[norm]
+  if (trimmed === trimmed.toUpperCase() && /[A-ZÀ-Ỹ]/.test(trimmed)) {
+    const lower = trimmed.toLocaleLowerCase('vi')
+    return lower.charAt(0).toLocaleUpperCase('vi') + lower.slice(1)
+  }
+  return trimmed
+}
+
+const newsCategoryItems = computed<NewsMenuItem[]>(() => {
+  const items: NewsMenuItem[] = [{ label: `Tất cả bài viết (${content.news.length})`, to: '/tin-tuc' }]
+  const seen = new Set<string>()
+
+  for (const t of content.newsTopics) {
+    const norm = normalizeNavKey(t.name)
+    if (!norm || seen.has(norm)) continue
+    seen.add(norm)
+    items.push({ label: t.name, to: { path: '/tin-tuc', query: { chude: t.slug } } })
+  }
+
+  for (const article of content.news) {
+    const raw = (article.label || article.topicName || '').trim()
+    const norm = normalizeNavKey(raw)
+    if (!norm || seen.has(norm)) continue
+    seen.add(norm)
+    const display = formatNewsNavLabel(raw)
+    items.push({ label: display, to: { path: '/tin-tuc', query: { danhmuc: display } } })
+  }
+
+  return items
+})
+
+const resourceTopicItems = computed<NewsMenuItem[]>(() => {
+  const docSection = resourceSections.find((s) => s.slug === 'tai-lieu')
+  const items: NewsMenuItem[] = []
+  const seen = new Set<string>()
+
+  for (const node of content.resourceTopics) {
+    const list = node.children?.length ? node.children : [node]
+    for (const child of list) {
+      if (child.slug === 'tin-tuc' || seen.has(child.slug)) continue
+      seen.add(child.slug)
+      items.push({
+        label: child.name,
+        to: child.path || (child.slug === 'thuat-ngu-cntt' ? `/tai-nguyen/goc-nhin/${child.slug}` : `/tai-nguyen/tai-lieu/${child.slug}`),
+      })
+    }
+  }
+
+  if (!items.length && docSection) {
+    for (const topic of docSection.topics) {
+      seen.add(topic.slug)
+      items.push({ label: topic.name, to: `/tai-nguyen/tai-lieu/${topic.slug}` })
+    }
+  }
+
+  return items
+})
+
+const glossaryCategoryItems = computed<NewsMenuItem[]>(() => {
+  const items: NewsMenuItem[] = [
+    { label: `Tất cả Thuật ngữ (${content.glossary.length})`, to: '/tai-nguyen/goc-nhin/thuat-ngu-cntt' },
+  ]
+  const categories = [...new Set(content.glossary.map((item) => item.category.trim()).filter(Boolean))]
+  for (const cat of categories.slice(0, 7)) {
+    items.push({
+      label: cat,
+      to: { path: '/tai-nguyen/goc-nhin/thuat-ngu-cntt', query: { nhom: cat } },
+    })
+  }
+  return items
+})
+
+const newsMenuGroups = computed<NewsMenuGroup[]>(() => {
+  const docSection = resourceSections.find((s) => s.slug === 'tai-lieu')
+  const insightSection = resourceSections.find((s) => s.slug === 'goc-nhin')
+  const groups: NewsMenuGroup[] = [
+    {
+      slug: 'tin-tuc',
+      name: 'Tin tức & Bài viết',
+      description: 'Cập nhật tin tức công nghệ, chuyển đổi số, ERP, MES, AI và bài phân tích mới nhất từ DXTechs.',
+      image: insightSection?.image || 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=960&q=80',
+      to: '/tin-tuc',
+      items: newsCategoryItems.value,
+    },
+    {
+      slug: 'tai-lieu',
+      name: 'Tài nguyên & Tài liệu',
+      description: docSection?.description || 'Sách chuyên khảo và tài liệu tải về phục vụ học tập, vận hành và phát triển sản phẩm số.',
+      image: docSection?.image || 'https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=960&q=80',
+      to: '/tai-nguyen/tai-lieu',
+      items: resourceTopicItems.value,
+    },
+    {
+      slug: 'thuat-ngu',
+      name: 'Thuật ngữ CNTT',
+      description: 'Giải nghĩa ngắn gọn và chuẩn xác các khái niệm công nghệ thông tin, Cloud, AI, ERP và bảo mật.',
+      image: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=960&q=80',
+      to: '/tai-nguyen/goc-nhin/thuat-ngu-cntt',
+      items: glossaryCategoryItems.value,
+    },
+  ]
+
+  if (content.pages.length) {
+    groups.push({
+      slug: 'trang',
+      name: 'Trang thông tin',
+      description: 'Các trang chuyên đề và thông tin mở rộng được xuất bản từ hệ thống quản trị nội dung.',
+      image: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=960&q=80',
+      to: '/tin-tuc',
+      items: content.pages.map((p) => ({ label: p.title, to: `/tin-tuc/${p.slug}` })),
+    })
+  }
+
+  return groups
+})
 
 </script>
 
@@ -437,12 +603,71 @@ function subcategoryDescription(subcategory: SolutionSubcategory) {
           </div>
         </div>
         <RouterLink to="/du-an" @mouseenter="closeAllMenus" @click="closeAllMenus">Dự Án</RouterLink>
-        <RouterLink
-          to="/tin-tuc"
-          :class="{ 'router-link-active': route.path.startsWith('/tai-nguyen') || route.name === 'news' }"
-          @mouseenter="closeAllMenus"
-          @click="closeAllMenus"
-        >Tin Tức</RouterLink>
+        <div
+          class="resource-nav-menu"
+          :class="{ 'is-open': resourceMenuOpen }"
+          @mouseenter="openResourceMenu"
+          @mouseleave="resourceMenuOpen = false"
+          @focusin="openResourceMenu"
+          @focusout="handleMenuFocusOut"
+        >
+          <RouterLink
+            to="/tin-tuc"
+            :class="{ 'router-link-active': route.path.startsWith('/tai-nguyen') || route.name === 'news' }"
+            @click="closeAllMenus"
+          >Tin Tức</RouterLink>
+          <button
+            type="button"
+            class="services-menu-toggle"
+            aria-label="Mở danh mục Tin Tức"
+            :aria-expanded="resourceMenuOpen"
+            @click="resourceMenuOpen ? closeAllMenus() : openResourceMenu()"
+          ><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 6 4.5 4 4.5-4"></path></svg></button>
+          <div class="resource-nav-dropdown" @mouseenter="openResourceMenu">
+            <div class="resource-mega-categories" aria-label="Danh mục Tin Tức và Tri thức">
+              <button
+                v-for="group in newsMenuGroups"
+                :key="group.slug"
+                type="button"
+                :class="{ active: activeResourceSection === group.slug }"
+                @mouseenter="activeResourceSection = group.slug"
+                @focus="activeResourceSection = group.slug"
+                @click="activeResourceSection = group.slug"
+              >{{ group.name }}</button>
+            </div>
+            <section
+              v-for="group in newsMenuGroups.filter((item) => item.slug === activeResourceSection)"
+              :key="group.slug"
+              class="resource-mega-detail"
+              aria-live="polite"
+            >
+              <div class="mega-detail-header">
+                <img class="resource-mega-image" :src="group.image" :alt="`Minh họa ${group.name}`" />
+                <div class="mega-detail-meta">
+                  <RouterLink class="resource-mega-title" :to="group.to" @click="closeAllMenus">
+                    <span>{{ group.name }}</span>
+                    <span class="mega-title-arrow" aria-hidden="true">→</span>
+                  </RouterLink>
+                  <p class="resource-mega-description">{{ group.description }}</p>
+                </div>
+              </div>
+              <div class="resource-mega-items">
+                <RouterLink
+                  v-for="(item, idx) in group.items"
+                  :key="`${group.slug}-${idx}-${item.label}`"
+                  :to="item.to"
+                  @click="closeAllMenus"
+                >
+                  <span class="solution-item-text">
+                    <span class="mega-item-dot" aria-hidden="true"></span>
+                    <span class="item-text-label">{{ item.label }}</span>
+                  </span>
+                  <span class="solution-item-arrow" aria-hidden="true">↗</span>
+                </RouterLink>
+              </div>
+            </section>
+          </div>
+        </div>
         <RouterLink to="/lien-he" @mouseenter="closeAllMenus" @click="closeAllMenus">Liên hệ</RouterLink>
 
         <!-- Admin Portal Nav Shortcut if Admin -->
@@ -554,7 +779,20 @@ function subcategoryDescription(subcategory: SolutionSubcategory) {
           </div>
         </details>
         <RouterLink to="/du-an">Dự Án</RouterLink>
-        <RouterLink to="/tin-tuc">Tin Tức</RouterLink>
+        <details class="mobile-services-menu mobile-resource-menu">
+          <summary>Tin Tức</summary>
+          <div class="mobile-services-options">
+            <template v-for="group in newsMenuGroups" :key="group.slug">
+              <RouterLink class="mobile-subcategory-link" :to="group.to">{{ group.name }}</RouterLink>
+              <RouterLink
+                v-for="(item, idx) in group.items"
+                :key="`${group.slug}-m-${idx}`"
+                class="mobile-solution-item-link"
+                :to="item.to"
+              >{{ item.label }}</RouterLink>
+            </template>
+          </div>
+        </details>
         <RouterLink to="/lien-he" @mouseenter="closeAllMenus" @click="closeAllMenus">Liên hệ</RouterLink>
       </nav>
     </details>
