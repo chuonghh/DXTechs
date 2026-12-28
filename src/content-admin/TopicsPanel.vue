@@ -6,6 +6,7 @@ import { ApiError, contentAdmin, type AdminTopic, type PostType } from '../api'
 import ContentStatusPill from './ContentStatusPill.vue'
 import { TYPE_LABELS } from './meta'
 import TopicDrawer from './TopicDrawer.vue'
+import { useContentStore } from '../stores/content'
 
 interface TopicTreeRow {
   topic: AdminTopic
@@ -94,6 +95,7 @@ function onSaved(saved: AdminTopic) {
   const exists = items.value.some((t) => t.id === saved.id)
   items.value = exists ? items.value.map((t) => (t.id === saved.id ? saved : t)) : [...items.value, saved]
   drawer.value = null
+  useContentStore().invalidate('all')
   message.value = exists ? `Đã cập nhật chủ đề "${saved.name}".` : `Đã tạo chủ đề "${saved.name}".`
 }
 
@@ -101,6 +103,7 @@ function onDeleted(id: string) {
   const removed = items.value.find((t) => t.id === id)
   items.value = items.value.filter((t) => t.id !== id)
   drawer.value = null
+  useContentStore().invalidate('all')
   message.value = removed ? `Đã xoá chủ đề "${removed.name}".` : 'Đã xoá chủ đề.'
 }
 

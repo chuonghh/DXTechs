@@ -1,38 +1,175 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import type { TopicNode } from '../api'
 import { useContentStore } from '../stores/content'
 
-// CT-C1: tin tức đọc từ API qua store (dữ liệu tĩnh hiển thị ngay, thay khi API trả về; API lỗi thì giữ dữ liệu tĩnh).
+// CT-C1: tin tức đọc từ API qua store (dữ liệu tĩnh hiển thị ngay, làm mới khi vào trang để luôn thấy bài mới đăng).
+const route = useRoute()
+const router = useRouter()
 const content = useContentStore()
 const articles = computed(() => content.news)
-onMounted(() => void content.loadNews())
+onMounted(() => void content.loadNews(true))
 
 const searchQuery = ref('')
 const selectedCategory = ref('all')
 
-const categories = computed(() => {
-  const labels = Array.from(new Set(articles.value.map((a) => a.label)))
-  return ['all', ...labels]
+const categoryLabels: Record<string, string> = {
+  'xu huong': 'Xu hướng',
+  'huong dan': 'Hướng dẫn',
+  'bao mat': 'Bảo mật',
+  'giai phap': 'Giải pháp',
+  'cong nghe': 'Công nghệ',
+  'meo hay': 'Mẹo hay',
+  'tin tuc': 'Tin tức',
+}
+
+function normalizeKey(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/\s+/g, ' ')
+}
+
+function formatCategoryName(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return 'Tin tức'
+  const norm = normalizeKey(trimmed)
+  if (categoryLabels[norm]) return categoryLabels[norm]
+  // Giữ nguyên cách viết tự nhiên (VD "Chuyển đổi số doanh nghiệp"); chỉ chuyển chữ HOA toàn bộ thành viết hoa chữ cái đầu.
+  if (trimmed === trimmed.toUpperCase() && /[A-ZÀ-Ỹ]/.test(trimmed)) {
+    const lower = trimmed.toLocaleLowerCase('vi')
+    return lower.charAt(0).toLocaleUpperCase('vi') + lower.slice(1)
+  }
+  return trimmed
+}
+
+function flattenTopics(nodes: TopicNode[]): TopicNode[] {
+  const out: TopicNode[] = []
+  for (const node of nodes) {
+    out.push(node)
+    if (node.children?.length) out.push(...flattenTopics(node.children))
+  }
+  return out
+}
+
+interface FilterOption {
+  key: string
+  label: string
+  kind: 'all' | 'topic' | 'label'
+  matchValue: string
+  count: number
+}
+
+const filterOptions = computed<FilterOption[]>(() => {
+  const options: FilterOption[] = [
+    { key: 'all', label: 'Tất cả', kind: 'all', matchValue: 'all', count: articles.value.length },
+  ]
+  const seenNorm = new Set<string>()
+
+  for (const topic of flattenTopics(content.newsTopics)) {
+    const norm = normalizeKey(topic.name)
+    if (!norm || seenNorm.has(norm)) continue
+    seenNorm.add(norm)
+    const count = articles.value.filter(
+      (a) => a.topicSlug === topic.slug || normalizeKey(a.label) === norm,
+    ).length
+    options.push({
+      key: `topic:${topic.slug}`,
+      label: topic.name,
+      kind: 'topic',
+      matchValue: topic.slug,
+      count,
+    })
+  }
+
+  for (const article of articles.value) {
+    const raw = (article.label || article.topicName || '').trim()
+    if (!raw) continue
+    const norm = normalizeKey(raw)
+    if (!norm || seenNorm.has(norm)) continue
+    seenNorm.add(norm)
+    const count = articles.value.filter(
+      (a) => normalizeKey(a.label || a.topicName || '') === norm,
+    ).length
+    options.push({
+      key: `label:${norm}`,
+      label: formatCategoryName(raw),
+      kind: 'label',
+      matchValue: norm,
+      count,
+    })
+  }
+
+  return options
 })
 
-const categoryLabels: Record<string, string> = {
-  all: 'Tất cả',
-  'XU HƯỚNG': 'Xu hướng',
-  'HƯỚNG DẪN': 'Hướng dẫn',
-  'BẢO MẬT': 'Bảo mật',
-  'GIẢI PHÁP': 'Giải pháp',
-  'CÔNG NGHỆ': 'Công nghệ',
-  'MẸO HAY': 'Mẹo hay',
+watch(
+  [() => route.query.chude, () => route.query.danhmuc, filterOptions],
+  ([chude, danhmuc, opts]) => {
+    if (typeof chude === 'string' && chude.trim()) {
+      const target = opts.find((o) => o.kind === 'topic' && o.matchValue === chude.trim())
+      if (target) {
+        selectedCategory.value = target.key
+        return
+      }
+    }
+    if (typeof danhmuc === 'string' && danhmuc.trim()) {
+      const norm = normalizeKey(danhmuc)
+      const target = opts.find(
+        (o) => (o.kind === 'label' && o.matchValue === norm) || normalizeKey(o.label) === norm,
+      )
+      if (target) {
+        selectedCategory.value = target.key
+        return
+      }
+    }
+    if (!opts.some((o) => o.key === selectedCategory.value)) {
+      selectedCategory.value = 'all'
+    }
+  },
+  { immediate: true },
+)
+
+function selectCategory(opt: FilterOption) {
+  selectedCategory.value = opt.key
+  if (route.path === '/tin-tuc') {
+    const nextQuery =
+      opt.kind === 'topic'
+        ? { chude: opt.matchValue }
+        : opt.kind === 'label'
+          ? { danhmuc: opt.label }
+          : {}
+    void router.replace({ query: nextQuery })
+  }
 }
 
 const filteredArticles = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
+  const activeOption = filterOptions.value.find((o) => o.key === selectedCategory.value)
+
   return articles.value.filter((article) => {
-    const matchCategory = selectedCategory.value === 'all' || article.label === selectedCategory.value
-    const matchQuery = !q
-      || article.title.toLowerCase().includes(q)
-      || article.excerpt.toLowerCase().includes(q)
-      || article.label.toLowerCase().includes(q)
+    let matchCategory = true
+    if (activeOption && activeOption.kind === 'topic') {
+      const normTopic = normalizeKey(activeOption.label)
+      matchCategory =
+        article.topicSlug === activeOption.matchValue ||
+        normalizeKey(article.label) === normTopic
+    } else if (activeOption && activeOption.kind === 'label') {
+      matchCategory =
+        normalizeKey(article.label || article.topicName || '') === activeOption.matchValue
+    }
+
+    const matchQuery =
+      !q ||
+      article.title.toLowerCase().includes(q) ||
+      article.excerpt.toLowerCase().includes(q) ||
+      article.label.toLowerCase().includes(q) ||
+      (article.topicName || '').toLowerCase().includes(q)
+
     return matchCategory && matchQuery
   })
 })
@@ -43,6 +180,9 @@ const gridArticles = computed(() => filteredArticles.value.slice(1))
 function resetFilters() {
   searchQuery.value = ''
   selectedCategory.value = 'all'
+  if (route.path === '/tin-tuc' && (route.query.chude || route.query.danhmuc)) {
+    void router.replace({ query: {} })
+  }
 }
 </script>
 
@@ -50,32 +190,41 @@ function resetFilters() {
   <div class="news-editorial-feed">
     <!-- Filter & Search Bar -->
     <div class="news-toolbar">
-      <div class="news-search-box">
-        <svg class="news-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="11" cy="11" r="8" />
-          <path d="m21 21-4.3-4.3" />
-        </svg>
-        <input
-          v-model="searchQuery"
-          type="text"
-          placeholder="Tìm kiếm tin tức, xu hướng, hướng dẫn..."
-          aria-label="Tìm kiếm bài viết tin tức và xu hướng"
-        />
-        <button v-if="searchQuery" type="button" class="news-search-clear" aria-label="Xóa tìm kiếm" @click="searchQuery = ''">×</button>
+      <div class="news-toolbar-top">
+        <div class="news-search-box">
+          <svg class="news-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <input
+            v-model="searchQuery"
+            type="text"
+            placeholder="Tìm kiếm tin tức, xu hướng, hướng dẫn..."
+            aria-label="Tìm kiếm bài viết tin tức và xu hướng"
+          />
+          <button v-if="searchQuery" type="button" class="news-search-clear" aria-label="Xóa tìm kiếm" @click="searchQuery = ''">×</button>
+        </div>
+
+        <div class="news-count-status" aria-live="polite">
+          Hiển thị <strong>{{ filteredArticles.length }}</strong>
+          <template v-if="filteredArticles.length !== articles.length"> / {{ articles.length }}</template>
+          bài viết
+        </div>
       </div>
 
       <div class="news-filter-pills" role="tablist" aria-label="Lọc theo chủ đề">
         <button
-          v-for="cat in categories"
-          :key="cat"
+          v-for="opt in filterOptions"
+          :key="opt.key"
           type="button"
           role="tab"
-          :aria-selected="selectedCategory === cat"
+          :aria-selected="selectedCategory === opt.key"
           class="news-filter-pill"
-          :class="{ active: selectedCategory === cat }"
-          @click="selectedCategory = cat"
+          :class="{ active: selectedCategory === opt.key }"
+          @click="selectCategory(opt)"
         >
-          {{ categoryLabels[cat] || cat }}
+          <span>{{ opt.label }}</span>
+          <span class="news-pill-count">{{ opt.count }}</span>
         </button>
       </div>
     </div>
@@ -84,15 +233,20 @@ function resetFilters() {
       <!-- Featured Lead Article -->
       <RouterLink v-if="leadArticle" class="news-lead-card" :to="`/tin-tuc/${leadArticle.slug}`">
         <div class="news-lead-media">
-          <img :src="leadArticle.imageUrl" :alt="leadArticle.imageAlt" loading="eager" />
-          <span class="news-lead-tag">{{ leadArticle.label }}</span>
+          <img v-if="leadArticle.imageUrl" :src="leadArticle.imageUrl" :alt="leadArticle.imageAlt" loading="eager" />
+          <div v-else class="news-thumb-fallback" aria-hidden="true">
+            <span>DXTechs Editorial</span>
+          </div>
+          <span class="news-lead-tag">{{ formatCategoryName(leadArticle.topicName || leadArticle.label) }}</span>
         </div>
 
         <div class="news-lead-body">
           <div class="news-meta-line">
             <span>{{ leadArticle.date }}</span>
-            <span aria-hidden="true">·</span>
-            <span>{{ leadArticle.readTime }}</span>
+            <template v-if="leadArticle.readTime">
+              <span aria-hidden="true">·</span>
+              <span>{{ leadArticle.readTime }}</span>
+            </template>
           </div>
 
           <h2 class="news-lead-title">{{ leadArticle.title }}</h2>
@@ -117,13 +271,18 @@ function resetFilters() {
           :to="`/tin-tuc/${article.slug}`"
         >
           <div class="news-card-thumb">
-            <img :src="article.imageUrl" :alt="article.imageAlt" loading="lazy" />
+            <img v-if="article.imageUrl" :src="article.imageUrl" :alt="article.imageAlt" loading="lazy" />
+            <div v-else class="news-thumb-fallback" aria-hidden="true">
+              <span>DXTechs</span>
+            </div>
           </div>
 
           <div class="news-card-content">
             <div class="news-card-meta">
-              <span class="news-card-badge">{{ article.label }}</span>
-              <span class="news-card-date">{{ article.date }} · {{ article.readTime }}</span>
+              <span class="news-card-badge">{{ formatCategoryName(article.topicName || article.label) }}</span>
+              <span class="news-card-date">
+                {{ article.date }}<template v-if="article.readTime"> · {{ article.readTime }}</template>
+              </span>
             </div>
 
             <h3 class="news-card-title">{{ article.title }}</h3>
@@ -155,10 +314,28 @@ function resetFilters() {
 
 .news-toolbar {
   display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.news-toolbar-top {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 12px;
+}
+
+.news-count-status {
+  font-size: 13px;
+  font-weight: 500;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+.news-count-status strong {
+  color: #070e24;
+  font-weight: 700;
 }
 
 .news-search-box {
@@ -210,28 +387,26 @@ function resetFilters() {
 }
 
 .news-filter-pills {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 4px;
-  background: #fafafa;
-  border: 1px solid #eaeaea;
-  border-radius: 999px;
-  max-width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.news-filter-pills::-webkit-scrollbar {
-  display: none;
+  padding: 6px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  width: 100%;
 }
 
 .news-filter-pill {
-  padding: 7px 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
   border-radius: 999px;
   border: 0;
   background: transparent;
-  color: #666666;
+  color: #475569;
   font-family: var(--font-body, 'Inter', sans-serif);
   font-size: 13px;
   font-weight: 500;
@@ -241,13 +416,48 @@ function resetFilters() {
 }
 
 .news-filter-pill:hover {
-  color: #000000;
+  color: #070e24;
+  background: rgba(7, 14, 36, 0.04);
 }
 
 .news-filter-pill.active {
-  background: #000000;
+  background: #070e24;
   color: #ffffff;
   font-weight: 600;
+}
+
+.news-pill-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(7, 14, 36, 0.07);
+  color: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.news-filter-pill.active .news-pill-count {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.news-thumb-fallback {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #070e24 0%, #0b265e 60%, #0062ff 100%);
+  color: rgba(255, 255, 255, 0.88);
+  font-family: var(--font-heading, 'Be Vietnam Pro', sans-serif);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 /* Featured Lead Story */

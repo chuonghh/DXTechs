@@ -6,6 +6,7 @@ import { ApiError, contentAdmin, type AdminContentSummary, type AdminPostRow, ty
 import BulkPublishDrawer from './BulkPublishDrawer.vue'
 import ContentStatusPill from './ContentStatusPill.vue'
 import { dateTime, DISPLAY_STATUS, displayStatus, relative, SOURCE_META, TYPE_LABELS, type DisplayStatus } from './meta'
+import { useContentStore } from '../stores/content'
 
 const props = defineProps<{ summary: AdminContentSummary | null }>()
 const emit = defineEmits<{ open: [id: string]; create: [type: PostType]; changed: []; openAi: [] }>()
@@ -71,6 +72,7 @@ async function quickApprove(row: AdminPostRow) {
   try {
     const full = await contentAdmin.getPost(row.id)
     await contentAdmin.approve(full.id, full.version)
+    useContentStore().invalidate('all')
     notice.value = `Đã duyệt & đăng bài "${row.title}" lên website.`
     await load()
     emit('changed')

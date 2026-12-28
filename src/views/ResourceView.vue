@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import NewsEditorialFeed from '../components/NewsEditorialFeed.vue'
 import PageIntro from '../components/PageIntro.vue'
@@ -23,6 +23,18 @@ const glossary = computed(() => content.glossary)
 
 // Bộ lọc lĩnh vực sinh từ dữ liệu (biên tập viên thêm lĩnh vực mới không cần sửa code).
 const glossaryCategories = computed(() => ['all', ...new Set(glossary.value.map((item) => item.category).filter(Boolean))])
+
+watch(
+  [() => route.query.nhom, glossaryCategories],
+  ([nhom, cats]) => {
+    if (typeof nhom === 'string' && cats.includes(nhom)) {
+      selectedGlossaryCategory.value = nhom
+    } else if (!nhom) {
+      selectedGlossaryCategory.value = 'all'
+    }
+  },
+  { immediate: true },
+)
 
 const selectedSection = computed(() => resourceSections.find((item) => item.slug === section.value))
 const selectedTopic = computed(() => selectedSection.value?.topics.find((item) => item.slug === topic.value))

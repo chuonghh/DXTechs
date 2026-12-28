@@ -1,6 +1,8 @@
 export interface KnowledgeArticle {
   slug: string
   label: string
+  topicSlug?: string
+  topicName?: string
   title: string
   excerpt: string
   date: string

@@ -29,6 +29,7 @@ import { clock, dateTime, DISPLAY_STATUS, displayStatus, PUBLIC_PATH, SOURCE_MET
 import { suggestSlug, toContentBlocks, toEditBlock, type EditBlock } from './blocks'
 import { extractClipboardImages, formatBytes, MAX_STORED_IMAGE_BYTES, prepareImageForUpload } from './imageProcessor'
 import { analyzeSeoAi, buildSeoAiStarterBlocks, DEFAULT_EDITORIAL_STANDARDS } from './seoAi'
+import { useContentStore } from '../stores/content'
 
 const props = defineProps<{ postId: string | null; newType: PostType }>()
 const emit = defineEmits<{ saved: [post: AdminPost]; deleted: []; close: []; dirty: [value: boolean] }>()
@@ -237,6 +238,7 @@ async function run(action: () => Promise<AdminPost | void>, done: string) {
   const keyBefore = currentKey.value
   try {
     const result = await action()
+    useContentStore().invalidate('all')
     if (result) {
       fill(result)
       emit('saved', result)
@@ -444,6 +446,7 @@ async function createQuickTopic() {
     })
     topics.value = [...topics.value, created]
     topicId.value = created.id
+    useContentStore().invalidate('all')
     quickTopicOpen.value = false
     message.value = `Đã tạo và chọn chủ đề "${created.name}".`
   } catch (e) {
