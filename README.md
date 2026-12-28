@@ -1,87 +1,83 @@
-# DXtechs Digital Store
+# DXTechs Web Client
 
-Ứng dụng cửa hàng phần mềm bản quyền và dịch vụ số minh họa, xây dựng bằng Vue 3, TypeScript, Vite, Vue Router và Pinia, sử dụng logo DXtechs do người dùng cung cấp. Mỗi dịch vụ có ít nhất 30 sản phẩm mẫu. Dữ liệu tài khoản, đơn hàng và giấy phép đều mô phỏng trong bộ nhớ; không cần backend hoặc thông tin thẻ thật.
+Ứng dụng web chính thức của **DXTechs** — nền tảng cung cấp phần mềm bản quyền, tư vấn triển khai giải pháp doanh nghiệp (ERP, MES, MRP, Cloud, AI), đào tạo AI, hệ thống CMS quản trị nội dung chuẩn SEO-AI và bảng điều khiển quản trị bán hàng. Xây dựng bằng **Vue 3** (`<script setup>`), **TypeScript 6**, **Vite 8**, **Vue Router 5** và **Pinia 4**, kết nối trực tiếp với backend ASP.NET Core 8 (`DxTech_server`).
 
-## Chạy dự án
+## 1. Chạy dự án ở máy phát triển
 
 ```sh
 npm install
 npm run dev
 ```
 
-Mở URL Vite hiển thị trong terminal. Kiểm tra kiểu và tạo bản build:
+Kiểm tra kiểu TypeScript (`vue-tsc -b`) và đóng gói production:
 
 ```sh
 npm run build
 npm run preview
 ```
 
-## Kết nối API (backend `DxTech_server`)
-
-| Môi trường | `VITE_API_BASE_URL` | Cách tới ASP.NET Core |
-|---|---|---|
-| `npm run dev` / `npm run preview` | `/api` (`.env`) | Vite proxy → `API_PROXY_TARGET` trong `.env.development` (mặc định `http://localhost:5043`) — cùng origin, không cần CORS |
-| Production (`npm run build`) | `https://api.dxtechs.com/api` (`.env.production`) | Web ở `https://dxtechs.com` gọi sang subdomain API — khác origin, server bật CORS chỉ cho `https://dxtechs.com` |
-
-Request gửi kèm `credentials: 'include'` để cookie đăng nhập (Phase 2) đi theo. Muốn build trỏ tới API khác:
-`VITE_API_BASE_URL=https://api-staging.example.com/api npm run build`.
-
-Chạy cùng backend khi dev:
+Chạy đồng bộ cùng backend local (`DxTech_server`):
 
 ```sh
-# Terminal 1 — trong repo DxTech_server
-docker compose up -d
+# Terminal 1 — trong repo server/
+docker compose up -d postgres
 dotnet run --project server/server.csproj --launch-profile http
 
-# Terminal 2 — trong repo này
+# Terminal 2 — trong repo DXTechs/
 npm run dev
-curl http://localhost:5173/api/health      # → Healthy (đi qua Vite proxy)
+curl http://localhost:5173/api/health      # -> Healthy (qua Vite proxy)
 ```
 
-Gọi API trong code qua `src/api` (một chỗ duy nhất xử lý base URL, timeout, lỗi ProblemDetails):
+## 2. Kết nối API & Cơ chế xác thực
 
-```ts
-import { api, ApiError } from '../api' // đường dẫn tương đối tới src/api
+| Môi trường | `VITE_API_BASE_URL` | Luồng kết nối tới ASP.NET Core |
+|---|---|---|
+| `npm run dev` / `npm run preview` | `/api` (`.env`) | Vite proxy chuyển tiếp tới `API_PROXY_TARGET` trong `.env.development` (mặc định `http://localhost:5043`) — cùng origin |
+| Production (`npm run build`) | `https://api.dxtechs.com/api` (`.env.production`) | Web tại `https://dxtechs.com` gọi sang subdomain API — bật CORS allowlist kèm `credentials: 'include'` |
 
-try {
-  const products = await api.get<Product[]>('/products', { query: { page: 1 } })
-} catch (error) {
-  if (error instanceof ApiError) notify(error.message) // status 0 = mất kết nối/quá thời gian chờ
-}
-```
+- **Một cổng gọi API duy nhất (`src/api/client.ts`):** Tự động gắn Bearer access token từ bộ nhớ, chuẩn hóa lỗi RFC 7807 `ProblemDetails` thành `ApiError` (kèm `code` và `retryAfterSeconds`), tự gọi `/api/auth/refresh` qua cookie `HttpOnly` khi token hết hạn (`401`) và hỗ trợ đọc luồng SSE (`apiStream`).
+- **Chiến lược dữ liệu nội dung (`src/stores/content.ts`):** Hiển thị tức thời bằng dữ liệu tĩnh dự phòng (`src/data/*`) rồi đồng bộ dữ liệu đã xuất bản từ `/api/content/*` — không bị màn hình trắng và giữ an toàn bởi rào chắn CI B32.
+- **Tự phục hồi sau deploy (`src/router/index.ts`):** Mọi trang (trừ trang chủ) đều tách chunk lazy-load; khi release mới thay thế chunk cũ trên VPS, router tự động reload đúng URL hiện hành một lần duy nhất.
 
-Biến môi trường:
-
-- `.env`: `VITE_API_BASE_URL=/api` cho dev/preview; `.env.production`: `https://api.dxtechs.com/api`. Biến `VITE_*` được nhúng vào bundle gửi cho trình duyệt — **không đặt bí mật**.
-- `.env.development`: `API_PROXY_TARGET`, chỉ dùng trong `vite.config.ts`. Ghi đè riêng trên máy bằng `.env.development.local` (không commit).
-
-## Tách code theo trang
-
-Ngoài trang chủ, mỗi trang trong `src/router/index.ts` là một chunk riêng, chỉ tải khi người dùng mở.
-Sau mỗi lần deploy, tab đang mở từ bản cũ sẽ tự tải lại đúng trang khi gặp chunk cũ không còn trên server.
-
-## Cấu trúc chính
+## 3. Cấu trúc thư mục chính
 
 ```text
-src/
-├── components/       # Header, footer, thẻ sản phẩm, tiêu đề trang
-├── data/products.ts  # Danh mục và dữ liệu sản phẩm mẫu
-├── api/              # Lớp gọi API (fetch wrapper, ApiError, health)
-├── router/           # Các tuyến Vue Router (lazy-load theo trang)
-├── stores/shop.ts    # Pinia: giỏ hàng, tài khoản, đơn hàng, thông báo
-├── views/            # Trang chủ, danh mục, sản phẩm, giỏ hàng, tài khoản...
-├── App.vue           # Khung ứng dụng, điều hướng trang và thông báo
-└── style.css         # Giao diện responsive
-public/products/      # Hình minh họa SVG cục bộ theo danh mục
+DXTechs/
+├── public/
+│   ├── llms.txt                  # Bản đồ ngữ cảnh doanh nghiệp cho công cụ tìm kiếm AI (GEO/AEO)
+│   ├── robots.txt                # Quy tắc thu thập dữ liệu & đường dẫn sitemap.xml
+│   ├── images/                   # Tài nguyên ảnh tĩnh giao diện
+│   └── products/                 # Minh họa SVG dự phòng theo danh mục sản phẩm
+├── src/
+│   ├── api/                      # Client HTTP/SSE & kiểu DTO: auth, catalog, orders, content, contentAdmin, admin, assistant
+│   ├── admin/                    # Bảng điều khiển thương mại (/admin, role admin): tổng quan, đơn hàng, sản phẩm/giá, kho key, đối soát SePay, khách hàng, audit, xuất CSV/XLSX
+│   ├── content-admin/            # Hệ thống CMS nội bộ (/quan-tri-noi-dung, role editor|admin):
+│   │   ├── PostEditor.vue        #   Soạn/xem trước chia đôi, lưu nháp cục bộ, hẹn giờ đăng, ETag/If-Match chống ghi đè, lịch sử 50 phiên bản, lịch khóa học
+│   │   ├── BlockEditor.vue       #   Soạn theo 8 loại khối JSON trắng hoặc chế độ "Viết nhanh" (không HTML, chống XSS từ gốc)
+│   │   ├── BulkPublishDrawer.vue #   Nhập & xuất bản/hẹn giờ hàng loạt kèm chấm điểm SEO-AI (seoAi.ts)
+│   │   ├── TopicsPanel.vue       #   Quản trị cây chủ đề phân cấp & TopicDrawer.vue
+│   │   ├── MediaLibrary.vue      #   Tải ảnh kéo-thả (server kiểm magic bytes, xóa EXIF/GPS, khử trùng SHA-256)
+│   │   └── LeadsPanel.vue        #   Hàng chờ xử lý đăng ký tư vấn & khóa học (tuân thủ NĐ 13/2023)
+│   ├── components/
+│   │   ├── ContentBlocks.vue     #   Bộ dựng khối nội dung công khai & ContentSpans.vue (không dùng v-html)
+│   │   ├── assistant/            #   AssistantWidget.vue — khung chat AI streaming SSE, thẻ giá thật từ DB, nút chuyển nhân viên
+│   │   ├── auth/                 #   LoginForm.vue, RegisterForm.vue
+│   │   └── ...                   #   Header, Footer, ProductCard, CartDrawer, NewsEditorialFeed, cảnh 3D (TresJS/Three.js)
+│   ├── composables/
+│   │   └── useSeoHead.ts         #   Cập nhật động meta tags, canonical, OpenGraph và JSON-LD (Organization, TechArticle, FAQPage, BreadcrumbList)
+│   ├── data/                     #   Dữ liệu dự phòng (fallback) khi chưa kết nối API
+│   ├── layouts/MainLayout.vue    #   Khung trang công khai + nhúng AssistantWidget
+│   ├── router/index.ts           #   Định tuyến, phân quyền giao diện (requiresAuth/requiresContent/requiresAdmin) & SEO meta
+│   ├── stores/                   #   Pinia stores: auth.ts, shop.ts, orders.ts, content.ts
+│   ├── views/                    #   Các màn hình trang chủ, giải pháp, phần mềm, chi tiết sản phẩm, giỏ hàng, thanh toán VietQR, đơn hàng, tin tức, tài nguyên, liên hệ, admin, CMS
+│   └── style.css                 #   Hệ thống Design Tokens & CSS responsive
+└── .github/workflows/ci-cd.yml   #   Kiểm tra rào chắn API B32, vue-tsc + vite build và phát hành atomic symlink lên VPS
 ```
 
-## Luồng demo
+## 4. Phân hệ chức năng chính
 
-- Duyệt và lọc sản phẩm theo hệ điều hành, nhu cầu, loại giấy phép và giá.
-- Duyệt danh mục con như Văn phòng, Thiết kế, Lập trình, Cloud và Hosting; mỗi sản phẩm có ảnh Unsplash riêng cùng ảnh SVG dự phòng cục bộ.
-- Thêm sản phẩm vào giỏ, thay đổi số lượng, xem tạm tính và tổng tiền.
-- Đăng nhập hoặc đăng ký bằng email hợp lệ cùng mật khẩu từ 6 ký tự; đây không phải xác thực máy chủ.
-- Thanh toán mô phỏng chỉ cần họ tên và email. Không nhập thông tin thẻ; đơn hàng và mã giấy phép được tạo mẫu trong phiên hiện tại.
-- Xem đơn hàng, trạng thái và hướng dẫn gia hạn tại mục tài khoản.
-
-Tên doanh nghiệp, thông tin liên hệ, giá, chứng nhận, giấy phép và chính sách đều là nội dung minh họa phục vụ học tập.
+1. **Cửa hàng phần mềm & Thanh toán VietQR:** Duyệt/tìm kiếm sản phẩm không dấu, báo giá giỏ hàng từ server (`POST /api/cart/quote`), đặt đơn idempotent nhận mã chuyển khoản VietQR, tự động nhận license key (được giải mã riêng cho chủ đơn) khi SePay đối soát thành công.
+2. **Giải pháp, Đào tạo & Nội dung SEO-AI:** Hệ thống URL 3 cấp `/giai-phap/:nhom/:trang/:hang-muc`, trang tin tức `/tin-tuc/:slug`, lịch khai giảng khóa học, form đăng ký tư vấn chống bot, sinh động JSON-LD (`TechArticle`, `FAQPage`) và `llms.txt`.
+3. **CMS Quản trị nội dung (`/quan-tri-noi-dung`):** Dành cho `editor` và `admin` — soạn thảo theo khối hoặc viết nhanh, chấm điểm chuẩn SEO-AI thời gian thực, xuất bản hàng loạt, quản lý cây chủ đề, thư viện ảnh sạch EXIF và xử lý leads. Hướng dẫn chi tiết cho biên tập viên xem tại `../docs/content-admin-guide.md`.
+4. **Quản trị bán hàng (`/admin`):** Dành riêng cho `admin` — biểu đồ doanh thu, xử lý đơn hàng, CRUD sản phẩm/gói bán, nhập kho license key, xử lý khoản thanh toán lệch, khóa/mở tài khoản, tra cứu nhật ký `Audit` và xuất báo cáo CSV/XLSX.
+5. **Trợ lý AI (`AssistantWidget`):** Tự động bật theo cấu hình `GET /api/assistant/status`, nhận luồng trả lời SSE thời gian thực, hiển thị thẻ sản phẩm giá gốc từ DB, đánh giá 👍/👎 và chuyển ngữ cảnh sang form liên hệ tư vấn (`handoff`).

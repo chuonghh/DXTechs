@@ -1,52 +1,26 @@
-# Product
+# Product — DXTechs Platform
 
-<!-- impeccable:product-schema 1 -->
+<!-- impeccable:product-schema 2 -->
 
 ## Platform
 
-web
+Web SPA (`https://dxtechs.com`) + Modular Monolith API (`https://api.dxtechs.com`)
 
 ## Users
 
-Khách cá nhân và doanh nghiệp tìm, so sánh và mua phần mềm bản quyền hoặc dịch vụ số.
+1. **Khách hàng doanh nghiệp & cá nhân:** Tìm kiếm, mua phần mềm bản quyền nhận key tự động; tìm hiểu dịch vụ tư vấn triển khai (ERP, MES, MRP, Cloud, AI), xem lịch khai giảng khóa đào tạo AI, hỏi Trợ lý AI và gửi đăng ký tư vấn.
+2. **Biên tập viên (`editor`):** Quản lý toàn bộ bài viết (6 loại nội dung), xuất bản chuẩn SEO-AI đơn lẻ hoặc hàng loạt, quản lý cây chủ đề, thư viện ảnh, lịch khai giảng và xử lý yêu cầu tư vấn tại `/quan-tri-noi-dung` (không truy cập được dữ liệu đơn hàng/thanh toán/kho key).
+3. **Quản trị viên (`admin`):** Toàn quyền quản trị thương mại tại `/admin` (doanh thu, đơn hàng, CRUD sản phẩm & giá, nhập kho license key mã hóa, đối soát thanh toán SePay, khóa tài khoản, xem nhật ký Audit, theo dõi chi phí AI) và toàn quyền CMS tại `/quan-tri-noi-dung`.
 
 ## Product Purpose
 
-DXTechs là cửa hàng phần mềm và dịch vụ số. Phiên bản hiện tại là bản demo minh họa; định hướng thay nội dung mẫu bằng thông tin thật trong tương lai đã được xác nhận, nhưng thời điểm và phạm vi thương mại hóa chưa được quyết định.
-
-## Positioning
-
-Chưa có cơ chế khác biệt hoặc định vị thương mại nào được xác nhận. Không suy diễn lợi thế cạnh tranh từ nội dung sản phẩm mẫu.
-
-## Operating Context
-
-Người dùng duyệt danh mục, lọc sản phẩm theo hệ điều hành, nhu cầu, loại giấy phép và giá; thêm sản phẩm vào giỏ; đăng nhập hoặc đăng ký; thử thanh toán mô phỏng; và xem đơn hàng, trạng thái cùng hướng dẫn gia hạn trong mục tài khoản.
+DXTechs là nền tảng thương mại phần mềm bản quyền kết hợp cổng giải pháp chuyển đổi số, đào tạo AI doanh nghiệp và trợ lý tư vấn AI thời gian thực.
 
 ## Capabilities and Constraints
 
-- Ứng dụng Vue 3, TypeScript, Vite, Vue Router và Pinia.
-- Danh mục hiện có phần mềm, cloud và hosting, tên miền, SSL, lưu trữ và sao lưu.
-- Mỗi dịch vụ có dữ liệu sản phẩm mẫu; tài khoản, giỏ hàng, đơn hàng và giấy phép được mô phỏng trong bộ nhớ.
-- Đăng nhập và đăng ký demo yêu cầu email hợp lệ cùng mật khẩu ít nhất 6 ký tự.
-- Thanh toán chỉ là mô phỏng, cần họ tên và email; không nhập thông tin thẻ. Đơn hàng và mã giấy phép được tạo mẫu trong phiên hiện tại.
-- Giá, sản phẩm, chứng nhận, giấy phép, thông tin doanh nghiệp, liên hệ và chính sách hiện là nội dung minh họa, không phải cam kết thương mại đã xác minh.
-- Việc chuyển sang thương mại thật là định hướng tương lai; backend, thanh toán thật và phạm vi vận hành chưa được xác nhận.
-
-## Brand Commitments
-
-- Tên sản phẩm: DXTechs (thương hiệu hiển thị trong README là DXtechs).
-- Giữ logo DXtechs hiện có tại `public/dxtechs-logo.png`.
-- Nội dung hiện dùng tiếng Việt. Chưa có hướng dẫn giọng điệu thương hiệu riêng được xác nhận.
-
-## Evidence on Hand
-
-- Logo DXtechs cục bộ: `public/dxtechs-logo.png`.
-- README và dữ liệu sản phẩm hiện có mô tả một bản demo; dữ liệu mẫu không phải bằng chứng về giá, nhà cung cấp, chứng nhận, khách hàng, chính sách hoặc giao dịch thật.
-- Chưa có nội dung thương mại, đánh giá khách hàng hay bằng chứng kinh doanh thật được xác nhận. Không tạo hoặc trình bày các nội dung đó như sự thật.
-
-## Product Principles
-
-- Phân biệt rõ bản demo với giao dịch và dịch vụ thật.
-- Không trình bày dữ liệu minh họa như giá, giấy phép, chứng nhận hoặc chính sách đã được xác minh.
-- Giữ logo DXtechs trong khi nội dung mẫu được thay bằng thông tin thật đã xác nhận.
-- Không thu thập thông tin thanh toán thật trong luồng demo.
+- **Frontend:** Vue 3 (`<script setup>`), TypeScript 6, Vite 8, Vue Router 5, Pinia 4; hỗ trợ hiển thị tức thời bằng dữ liệu dự phòng kết hợp đồng bộ API, sinh động JSON-LD (`Organization`, `TechArticle`, `FAQPage`) và `public/llms.txt`.
+- **Backend:** ASP.NET Core 8, EF Core 8, PostgreSQL 15 với 8 module nghiệp vụ tách theo schema (`identity`, `catalog`, `inventory`, `sales`, `payments`, `content`, `assistant`, `audit`) và phân tách quyền DB (`dxtechs_owner` / `dxtechs_app`).
+- **Xác thực & Phân quyền:** Access JWT ngắn hạn giữ trong bộ nhớ + Refresh token xoay vòng trong cookie `HttpOnly`; kiểm tra trạng thái active/role/security stamp trực tiếp từ DB cho các thao tác quản trị.
+- **Thương mại & Kho key:** Giá luôn do server tính (`POST /api/cart/quote` và tạo đơn idempotent); hướng dẫn chuyển khoản VietQR; tự động đối soát qua webhook SePay và giao license key mã hóa AES-256-GCM cho chủ đơn.
+- **CMS Nội dung (`Content`):** Lưu trữ dạng mảng khối JSON theo danh sách trắng (không lưu HTML tự do, chống XSS từ gốc); làm sạch metadata/EXIF ảnh bằng magic bytes; chống ghi đè bằng `ETag`/`If-Match` (`xmin`); hẹn giờ đăng không cần cron; lưu vết đồng ý dữ liệu cá nhân theo NĐ 13/2023 cho form Lead.
+- **Trợ lý AI (`Assistant`):** Kết nối Messages API qua SSE streaming, giữ nguyên khối `thinking` (Preserved Thinking), gọi 6 read-only tools qua `Contracts/`, thẻ giá luôn dựng từ DB, có trần ngân sách USD theo ngày và bộ chấm tự động `EvalGrader`. Các tích hợp nhạy cảm (AI, Lead, Đặt hàng, Webhook) đều đóng an toàn mặc định cho tới khi cấu hình đầy đủ trên môi trường vận hành.
