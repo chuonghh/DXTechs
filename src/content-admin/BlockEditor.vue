@@ -1,15 +1,16 @@
 <script setup lang="ts">
 // Soạn thân bài theo khối (CT-C2, giao diện CT-UI). Mỗi khối một thẻ: kéo ⋮⋮ để đổi chỗ (hoặc ↑ ↓ bằng bàn phím), xoá,
 // chèn khối mới ở giữa qua bảng chọn có biểu tượng. Giữ cú pháp gọn **đậm** *nghiêng* [chữ](link) — không WYSIWYG/HTML (ADR-015).
-// CT-UI-6 (phản hồi biên tập viên thật): trong khối đoạn văn Enter = đoạn mới, Shift+Enter = xuống dòng mềm, dán nhiều dòng = nhiều
-// đoạn, Backspace ở đầu đoạn = gộp lên; Ctrl+B / Ctrl+I = đậm / nghiêng. Chế độ "Viết nhanh": cả bài là một ô văn bản (xem blocks.ts).
+// Hỗ trợ Ctrl+V dán trực tiếp ảnh copy từ Clipboard (ảnh chụp màn hình, trình duyệt, Word…) ở cả 2 chế độ Soạn theo khối & Viết nhanh,
+// tự động nén <= 2 MB và chèn khối ảnh ngay tại vị trí con trỏ.
 import { nextTick, ref, toRaw, watch } from 'vue'
-import type { MediaItem } from '../api'
+import { ApiError, contentAdmin, type MediaItem } from '../api'
 import { BLOCK_TYPES, blocksToQuickText, emptyBlock, isOpaque, quickTextToBlocks, type BlockType, type EditBlock } from './blocks'
+import { extractClipboardImages, formatBytes, MAX_STORED_IMAGE_BYTES, prepareImageForUpload } from './imageProcessor'
 
 const blocks = defineModel<EditBlock[]>({ required: true })
 defineProps<{ media: Record<string, MediaItem> }>()
-const emit = defineEmits<{ pickImage: [blockId: string] }>()
+const emit = defineEmits<{ pickImage: [blockId: string]; mediaUploaded: [item: MediaItem] }>()
 
 /** Vị trí đang mở bảng chọn khối: chèn SAU khối có chỉ số này (-1 = đầu bài). */
 const paletteAt = ref<number | null>(null)
@@ -17,6 +18,47 @@ const paletteAt = ref<number | null>(null)
 const armed = ref<string | null>(null)
 const dragFrom = ref<number | null>(null)
 const dropAt = ref<number | null>(null)
+
+const pastingImage = ref(false)
+const pasteStatus = ref('')
+const pasteError = ref(false)
+
+function setPasteFeedback(msg: string, isErr = false) {
+  pasteStatus.value = msg
+  pasteError.value = isErr
+  if (!isErr && msg) {
+    setTimeout(() => {
+      if (pasteStatus.value === msg) pasteStatus.value = ''
+    }, 5000)
+  }
+}
+
+async function uploadAndPrepareClipboardFiles(files: File[]): Promise<MediaItem[]> {
+  pastingImage.value = true
+  setPasteFeedback(`Đang tối ưu & tải ${files.length} ảnh dán từ Clipboard…`)
+  const uploaded: MediaItem[] = []
+  try {
+    for (const raw of files) {
+      const prepared = await prepareImageForUpload(raw, MAX_STORED_IMAGE_BYTES)
+      const item = await contentAdmin.uploadMedia(prepared.file)
+      emit('mediaUploaded', item)
+      uploaded.push(item)
+      const note = prepared.converted
+        ? ` (đã nén ${formatBytes(prepared.originalBytes)} → ${formatBytes(item.bytes)})`
+        : ` (${formatBytes(item.bytes)})`
+      setPasteFeedback(`Đã dán ảnh ${item.width}×${item.height}${note}. Nhập mô tả ảnh (alt) bên dưới nếu cần.`)
+    }
+    return uploaded
+  } catch (e) {
+    setPasteFeedback(
+      e instanceof ApiError ? e.message : e instanceof Error ? e.message : 'Không tải được ảnh dán từ Clipboard.',
+      true,
+    )
+    return uploaded
+  } finally {
+    pastingImage.value = false
+  }
+}
 
 function insert(type: BlockType, after: number) {
   const next = [...blocks.value]
@@ -123,8 +165,29 @@ function onParaKeydown(e: KeyboardEvent, i: number) {
   }
 }
 
-/** Dán nhiều dòng (từ Word, Google Docs, WordPress…) ⇒ mỗi dòng một đoạn thay vì dồn vào một ô. */
-function onParaPaste(e: ClipboardEvent, i: number) {
+/** Dán ảnh trực tiếp (Ctrl+V) hoặc dán nhiều dòng văn bản trong khối đoạn văn. */
+async function onParaPaste(e: ClipboardEvent, i: number) {
+  const clipboardImages = extractClipboardImages(e)
+  if (clipboardImages.length > 0) {
+    e.preventDefault()
+    if (pastingImage.value) return
+    const items = await uploadAndPrepareClipboardFiles(clipboardImages)
+    if (!items.length) return
+    const imgBlocks = items.map((item) => {
+      const img = emptyBlock('image')
+      img.mediaId = item.id
+      img.alt = item.altDefault || 'Ảnh minh hoạ bài viết'
+      return img
+    })
+    const cur = blocks.value[i]
+    if (cur && cur.type === 'paragraph' && !cur.text.trim()) {
+      splice(i, 1, ...imgBlocks)
+    } else {
+      splice(i + 1, 0, ...imgBlocks)
+    }
+    return
+  }
+
   const lines = (e.clipboardData?.getData('text/plain') ?? '').replace(/\r\n?/g, '\n').split('\n').map((l) => l.trim()).filter(Boolean)
   if (lines.length < 2) return // một dòng: dán bình thường
   e.preventDefault()
@@ -139,6 +202,53 @@ function onParaPaste(e: ClipboardEvent, i: number) {
   b.text = before + lines[0]
   splice(i + 1, 0, ...created)
   focusBlock(last.id, caret)
+}
+
+/** Bắt Ctrl+V dán ảnh trên bất kỳ khối nào khác (khối ảnh, tiêu đề, vùng trống của trình soạn khối). */
+async function onContainerPaste(e: ClipboardEvent) {
+  if (e.defaultPrevented || mode.value !== 'blocks') return
+  const clipboardImages = extractClipboardImages(e)
+  if (!clipboardImages.length) return
+  e.preventDefault()
+  if (pastingImage.value) return
+
+  const targetEl = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-block]')
+  const targetId = targetEl?.dataset.block
+  const targetIdx = targetId ? blocks.value.findIndex((b) => b.id === targetId) : -1
+
+  const items = await uploadAndPrepareClipboardFiles(clipboardImages)
+  if (!items.length) return
+
+  if (targetIdx >= 0 && blocks.value[targetIdx]?.type === 'image' && items.length === 1) {
+    const b = blocks.value[targetIdx]!
+    b.mediaId = items[0]!.id
+    if (!b.alt) b.alt = items[0]!.altDefault || 'Ảnh minh hoạ bài viết'
+    return
+  }
+
+  const imgBlocks = items.map((item) => {
+    const img = emptyBlock('image')
+    img.mediaId = item.id
+    img.alt = item.altDefault || 'Ảnh minh hoạ bài viết'
+    return img
+  })
+  const insertAt = targetIdx >= 0 ? targetIdx + 1 : blocks.value.length
+  splice(insertAt, 0, ...imgBlocks)
+}
+
+async function onImageBlockDrop(e: DragEvent, index: number) {
+  if (dragFrom.value !== null) return
+  const file = e.dataTransfer?.files?.[0]
+  if (!file || !file.type.startsWith('image/') || pastingImage.value) return
+  e.preventDefault()
+  e.stopPropagation()
+  const items = await uploadAndPrepareClipboardFiles([file])
+  if (!items.length) return
+  const b = blocks.value[index]
+  if (b && b.type === 'image') {
+    b.mediaId = items[0]!.id
+    if (!b.alt) b.alt = items[0]!.altDefault || 'Ảnh minh hoạ bài viết'
+  }
 }
 
 /** Ctrl/⌘+B ⇒ **đậm**, Ctrl/⌘+I ⇒ *nghiêng* quanh phần đang chọn. execCommand('insertText') giữ được Ctrl+Z (setRangeText thì không). */
@@ -209,22 +319,50 @@ function quickInsertImage() {
   syncFromQuick()
   emit('pickImage', block.id)
 }
+
+/** Dán ảnh trực tiếp bằng Ctrl+V ngay trong ô "Viết nhanh". */
+async function onQuickPaste(e: ClipboardEvent) {
+  const clipboardImages = extractClipboardImages(e)
+  if (!clipboardImages.length) return
+  e.preventDefault()
+  if (pastingImage.value) return
+
+  const ta = quickBox.value
+  const at = ta ? ta.selectionStart : quickText.value.length
+  const items = await uploadAndPrepareClipboardFiles(clipboardImages)
+  if (!items.length) return
+
+  const tokens = items.map((item) => {
+    const block = emptyBlock('image')
+    block.mediaId = item.id
+    block.alt = item.altDefault || 'Ảnh minh hoạ bài viết'
+    opaque.set(block.id, block)
+    return `[[khối ${block.id}: Ảnh — ${block.alt}]]`
+  })
+  const head = quickText.value.slice(0, at).replace(/\n*$/, '')
+  const tail = quickText.value.slice(at).replace(/^\n*/, '')
+  quickText.value = `${head}${head ? '\n\n' : ''}${tokens.join('\n\n')}${tail ? '\n\n' : ''}${tail}`
+  syncFromQuick()
+}
 </script>
 
 <template>
-  <div class="block-editor">
+  <div class="block-editor" @paste="onContainerPaste">
     <div class="be-modebar" role="group" aria-label="Cách soạn nội dung">
       <button type="button" class="chip" :class="{ on: mode === 'blocks' }" :aria-pressed="mode === 'blocks'" @click="setMode('blocks')">▦ Soạn theo khối</button>
       <button type="button" class="chip" :class="{ on: mode === 'quick' }" :aria-pressed="mode === 'quick'" @click="setMode('quick')">✍ Viết nhanh</button>
-      <span class="be-modehint">{{ mode === 'quick' ? 'Gõ liền một mạch, Enter là sang đoạn mới.' : 'Enter trong đoạn văn tạo đoạn mới · Shift+Enter xuống dòng trong cùng đoạn.' }}</span>
+      <span class="be-modehint">{{ mode === 'quick' ? 'Gõ liền mạch · nhấn Ctrl+V để dán thẳng ảnh đã copy (tự nén ≤ 2 MB).' : 'Enter tách đoạn · nhấn Ctrl+V để dán thẳng ảnh từ Clipboard (tự nén ≤ 2 MB).' }}</span>
     </div>
+
+    <p v-if="pasteStatus" :class="pasteError ? 'adm-alert' : 'adm-ok'" class="be-paste-msg" role="status">{{ pasteStatus }}</p>
 
     <template v-if="mode === 'quick'">
       <div class="be-quick-tools">
-        <button type="button" class="btn-outline" @click="quickInsertImage">▣ Chèn ảnh tại con trỏ</button>
+        <button type="button" class="btn-outline" :disabled="pastingImage" @click="quickInsertImage">▣ Chèn ảnh tại con trỏ</button>
         <details class="be-cheat">
           <summary>Cách gõ</summary>
           <ul>
+            <li><code>Ctrl+V</code> — dán trực tiếp ảnh copy từ màn hình / trình duyệt / tài liệu (tự chuyển WebP ≤ 2 MB)</li>
             <li><code>Enter</code> — đoạn mới · dòng kết thúc bằng <code>\</code> — xuống dòng trong cùng đoạn</li>
             <li><code>## Tiêu đề lớn</code> · <code>### Tiêu đề nhỏ</code></li>
             <li><code>- mục</code> gạch đầu dòng · <code>1. mục</code> đánh số (các dòng liền nhau là một danh sách; dòng trống để ngắt)</li>
@@ -235,11 +373,12 @@ function quickInsertImage() {
         </details>
       </div>
       <textarea ref="quickBox" v-model="quickText" class="ce-input be-quick" spellcheck="true" aria-label="Nội dung bài viết"
-        placeholder="Bắt đầu viết… mỗi lần Enter là một đoạn mới." @input="syncFromQuick" @keydown="(e) => !composing(e) && formatShortcut(e)" />
+        placeholder="Bắt đầu viết… Enter là sang đoạn mới, hoặc nhấn Ctrl+V để dán ảnh."
+        @input="syncFromQuick" @paste="onQuickPaste" @keydown="(e) => !composing(e) && formatShortcut(e)" />
     </template>
 
     <template v-else>
-    <p class="be-hint">Định dạng trong đoạn chữ: <code>**đậm**</code> · <code>*nghiêng*</code> · <code>[chữ](/duong-dan)</code> hoặc <code>[chữ](https://…)</code>. Không dùng HTML.</p>
+    <p class="be-hint">Định dạng: <code>**đậm**</code> · <code>*nghiêng**</code> · <code>[chữ](/duong-dan)</code> · <code>Ctrl+V</code> dán ảnh trực tiếp (tự động nén ≤ 2 MB). Không dùng HTML.</p>
 
     <template v-for="(b, i) in blocks" :key="b.id">
       <div v-if="dropAt === i && dragFrom !== null" class="be-drop-line" aria-hidden="true" />
@@ -263,7 +402,7 @@ function quickInsertImage() {
             <input v-model="b.text" class="ce-input be-heading-input" :class="`lv${b.level}`" maxlength="200" placeholder="Nội dung tiêu đề" aria-label="Nội dung tiêu đề" />
           </div>
 
-          <textarea v-else-if="b.type === 'paragraph'" v-model="b.text" class="ce-input be-para" rows="2" maxlength="5000" placeholder="Nội dung đoạn văn — Enter để sang đoạn mới" aria-label="Nội dung đoạn văn"
+          <textarea v-else-if="b.type === 'paragraph'" v-model="b.text" class="ce-input be-para" rows="2" maxlength="5000" placeholder="Nội dung đoạn văn — Enter sang đoạn mới · Ctrl+V dán ảnh" aria-label="Nội dung đoạn văn"
             @keydown="onParaKeydown($event, i)" @paste="onParaPaste($event, i)" />
 
           <template v-else-if="b.type === 'list'">
@@ -272,9 +411,9 @@ function quickInsertImage() {
           </template>
 
           <template v-else-if="b.type === 'image'">
-            <div class="be-image">
+            <div class="be-image" @dragover.prevent @drop="onImageBlockDrop($event, i)">
               <img v-if="b.mediaId && media[b.mediaId]" :src="media[b.mediaId]!.url" alt="" />
-              <span v-else class="be-image-empty">Chưa chọn ảnh</span>
+              <span v-else class="be-image-empty">Chưa chọn ảnh (kéo ảnh hoặc Ctrl+V)</span>
               <button type="button" class="btn-outline" @click="emit('pickImage', b.id)">{{ b.mediaId ? 'Đổi ảnh' : 'Chọn ảnh từ thư viện' }}</button>
             </div>
             <div class="be-row">
@@ -322,8 +461,8 @@ function quickInsertImage() {
     </template>
     <div v-if="dropAt === blocks.length && dragFrom !== null" class="be-drop-line" aria-hidden="true" />
 
-    <div v-if="!blocks.length" class="be-empty">
-      <p>Bài chưa có nội dung. Quen soạn như WordPress? <button type="button" class="btn-outline" @click="setMode('quick')">✍ Viết nhanh</button> — hoặc chọn khối đầu tiên:</p>
+    <div v-if="!blocks.length" class="be-empty" tabindex="0">
+      <p>Bài chưa có nội dung. Quen soạn như WordPress? <button type="button" class="btn-outline" @click="setMode('quick')">✍ Viết nhanh</button> — nhấn <code>Ctrl+V</code> để dán ảnh hoặc chọn khối đầu tiên:</p>
       <div class="be-palette static">
         <button v-for="t in BLOCK_TYPES" :key="t.type" type="button" class="be-palette-item" @click="insert(t.type, -1)">
           <span class="be-type-icon" aria-hidden="true">{{ t.icon }}</span>
@@ -340,15 +479,15 @@ function quickInsertImage() {
 .be-modebar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
 .be-modebar .chip { padding: 6px 14px; font-size: 13px; }
 .be-modehint { margin-left: 6px; font-size: 12px; color: var(--adm-ink-3); }
+.be-paste-msg { margin: 0 0 6px; font-size: 13px; }
 .be-quick-tools { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
 .be-cheat { flex: 1 1 280px; font-size: 12px; color: var(--adm-ink-2); }
 .be-cheat summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 .be-cheat ul { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 4px; }
-.be-cheat code, .be-hint code { padding: 1px 5px; border-radius: 6px; background: var(--adm-grid); color: var(--adm-ink-2); }
+.be-cheat code, .be-hint code, .be-empty code { padding: 1px 5px; border-radius: 6px; background: var(--adm-grid); color: var(--adm-ink-2); }
 .adm .be-quick { min-height: 22em; padding: 16px 18px; border-radius: 18px; font-size: 15px; line-height: 1.7; }
 .adm .be-para { min-height: 3.2em; }
 .be-hint { margin: 0 0 6px; font-size: 12px; color: var(--adm-ink-3); }
-.be-hint code { padding: 1px 5px; border-radius: 6px; background: var(--adm-grid); color: var(--adm-ink-2); }
 .be-block { display: grid; gap: 10px; padding: 12px 14px 14px; border: 1px solid var(--adm-line); border-radius: 18px; background: #fff; transition: box-shadow .2s, opacity .2s; }
 .be-block:focus-within { border-color: color-mix(in srgb, var(--adm-accent) 45%, var(--adm-line)); box-shadow: 0 6px 18px rgba(0, 98, 255, .07); }
 .be-block.dragging { opacity: .45; }
@@ -372,7 +511,7 @@ function quickInsertImage() {
 .be-tone .chip { padding: 5px 12px; font-size: 12px; }
 .be-image { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .be-image img { width: 140px; height: 90px; object-fit: cover; border-radius: 12px; }
-.be-image-empty { display: grid; place-items: center; width: 140px; height: 90px; border: 1px dashed var(--adm-axis); border-radius: 12px; font-size: 12px; color: var(--adm-ink-3); }
+.be-image-empty { display: grid; place-items: center; text-align: center; padding: 6px; width: 160px; height: 90px; border: 1px dashed var(--adm-axis); border-radius: 12px; font-size: 12px; color: var(--adm-ink-3); }
 .be-insert { display: grid; justify-items: center; gap: 8px; padding: 2px 0; }
 .be-insert-btn { padding: 3px 12px; border: 1px dashed transparent; border-radius: 999px; background: transparent; color: var(--adm-ink-3); font: 600 12px var(--font-body); cursor: pointer; opacity: .55; transition: opacity .15s, border-color .15s, color .15s; }
 .be-insert:hover .be-insert-btn, .be-insert-btn:focus-visible, .be-insert-btn[aria-expanded='true'] { opacity: 1; border-color: var(--adm-axis); color: var(--adm-accent); }
@@ -382,9 +521,10 @@ function quickInsertImage() {
 .be-palette-item { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border: 0; border-radius: 12px; background: transparent; text-align: left; cursor: pointer; }
 .be-palette-item:hover, .be-palette-item:focus-visible { background: var(--adm-accent-wash); outline: none; }
 .be-palette-item strong { display: block; font-size: 13px; color: var(--adm-ink); }
-.be-palette-item small { display: block; font-size: 11px; color: var(--adm-ink-3); }
+.be-palette-item small { display: block; font-size: 11px; }
 .be-drop-line { height: 3px; margin: 2px 12px; border-radius: 3px; background: var(--adm-accent); }
 .be-empty { display: grid; gap: 8px; padding: 16px; border: 2px dashed var(--adm-axis); border-radius: 18px; background: #fff; }
+.be-empty:focus-visible { outline: 2px solid var(--adm-accent); outline-offset: 2px; }
 .be-empty p { margin: 0; font-weight: 600; color: var(--adm-ink-2); }
 @media (max-width: 640px) { .be-row-heading { grid-template-columns: 1fr; } .be-handle { display: none; } }
 </style>

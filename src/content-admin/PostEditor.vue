@@ -13,6 +13,7 @@ import {
   type AdminPostRow,
   type AdminTopic,
   type CourseSession,
+  type EditorialStandardsInput,
   type MediaItem,
   type MediaRef,
   type PostInput,
@@ -24,15 +25,17 @@ import { askConfirm } from './confirm'
 import ContentStatusPill from './ContentStatusPill.vue'
 import { clearDraft, draftKey, readDraft, writeDraft, type LocalDraft } from './localDraft'
 import MediaPickerDrawer from './MediaPickerDrawer.vue'
-import { clock, dateTime, DISPLAY_STATUS, displayStatus, PUBLIC_PATH, TYPE_LABELS } from './meta'
+import { clock, dateTime, DISPLAY_STATUS, displayStatus, PUBLIC_PATH, SOURCE_META, TYPE_LABELS } from './meta'
 import { suggestSlug, toContentBlocks, toEditBlock, type EditBlock } from './blocks'
-import { analyzeSeoAi, buildSeoAiStarterBlocks } from './seoAi'
+import { extractClipboardImages, formatBytes, MAX_STORED_IMAGE_BYTES, prepareImageForUpload } from './imageProcessor'
+import { analyzeSeoAi, buildSeoAiStarterBlocks, DEFAULT_EDITORIAL_STANDARDS } from './seoAi'
 
 const props = defineProps<{ postId: string | null; newType: PostType }>()
 const emit = defineEmits<{ saved: [post: AdminPost]; deleted: []; close: []; dirty: [value: boolean] }>()
 
-const SEO_TITLE_MAX = 60
-const SEO_DESC_MAX = 155
+const standards = ref<EditorialStandardsInput>({ ...DEFAULT_EDITORIAL_STANDARDS })
+const seoTitleMax = computed(() => standards.value.seoTitleMaxChars)
+const seoDescMax = computed(() => standards.value.seoDescMaxChars)
 
 const post = ref<AdminPost | null>(null)
 const type = ref<PostType>(props.newType)
@@ -105,17 +108,23 @@ const seoTitleShown = computed(() => seoTitle.value.trim() || title.value.trim()
 const seoDescShown = computed(() => seoDescription.value.trim() || excerpt.value.trim() || 'Mô tả ngắn hiển thị dưới tiêu đề trong kết quả tìm kiếm.')
 const seoPath = computed(() => `dxtechs.com${PUBLIC_PATH[type.value] ?? '/'}${post.value?.slug ?? slug.value}`)
 const seoAiReport = computed(() =>
-  analyzeSeoAi({
-    title: title.value,
-    slug: post.value?.slug ?? slug.value,
-    excerpt: excerpt.value,
-    seoTitle: seoTitle.value,
-    seoDescription: seoDescription.value,
-    keyPoints: keyPoints.value.split('\n').map((l) => l.trim()).filter(Boolean),
-    blocks: previewBlocks.value,
-    keyword: focusKeyword.value,
-  }),
+  analyzeSeoAi(
+    {
+      title: title.value,
+      slug: post.value?.slug ?? slug.value,
+      excerpt: excerpt.value,
+      seoTitle: seoTitle.value,
+      seoDescription: seoDescription.value,
+      keyPoints: keyPoints.value.split('\n').map((l) => l.trim()).filter(Boolean),
+      blocks: previewBlocks.value,
+      keyword: focusKeyword.value,
+      hasCover: !!coverUrl.value,
+    },
+    standards.value,
+  ),
 )
+const wm = computed(() => seoAiReport.value.metrics)
+const inRange = (val: number, min: number, max: number) => val >= min && val <= max
 
 function quickFillSeoMeta() {
   if (!seoTitle.value.trim() && title.value.trim()) {
@@ -157,6 +166,7 @@ function fill(p: AdminPost) {
   coverImageAlt.value = p.coverImageAlt ?? ''
   seoTitle.value = p.seoTitle ?? ''
   seoDescription.value = p.seoDescription ?? ''
+  focusKeyword.value = p.targetKeyword ?? focusKeyword.value
   sortOrder.value = p.sortOrder
   isFeatured.value = p.isFeatured
   blocks.value = p.blocks.map(toEditBlock)
@@ -179,6 +189,7 @@ function input(): PostInput {
     seoDescription: seoDescription.value.trim() || null,
     sortOrder: sortOrder.value,
     isFeatured: isFeatured.value,
+    targetKeyword: focusKeyword.value.trim() || null,
   }
 }
 
@@ -269,6 +280,14 @@ async function saveSilently(): Promise<AdminPost> {
 
 const unpublish = () => run(() => contentAdmin.unpublish(post.value!.id, post.value!.version), 'Đã chuyển về bản nháp (gỡ khỏi web).')
 const archive = () => run(() => contentAdmin.archive(post.value!.id, post.value!.version), 'Đã lưu trữ (gỡ khỏi web).')
+const approveNow = () => run(async () => {
+  const saved = dirty.value || isNew.value ? await saveSilently() : post.value!
+  return contentAdmin.approve(saved.id, saved.version)
+}, 'Đã duyệt & xuất bản bài viết lên website!')
+const rejectReview = (moveToDraft: boolean) => run(
+  () => contentAdmin.reject(post.value!.id, post.value!.version, moveToDraft),
+  moveToDraft ? 'Đã chuyển bài AI về Bản nháp để chỉnh sửa thêm.' : 'Đã từ chối và chuyển bài vào Lưu trữ.',
+)
 const changeSlug = () => run(() => contentAdmin.changeSlug(post.value!.id, post.value!.version, newSlug.value.trim()),
   'Đã đổi địa chỉ — địa chỉ cũ tự chuyển sang địa chỉ mới.')
 
@@ -318,7 +337,12 @@ async function loadRevisions() {
 }
 
 async function loadLookups() {
-  topics.value = await contentAdmin.topics(type.value).catch(() => [])
+  const [tp, std] = await Promise.all([
+    contentAdmin.topics(type.value).catch(() => []),
+    contentAdmin.getStandards().catch(() => null),
+  ])
+  topics.value = tp
+  if (std) standards.value = std
   parents.value = canHaveParent.value
     ? (await contentAdmin.listPosts({ type: type.value, limit: 100 }).catch(() => ({ items: [] }))).items
         .filter((p) => p.parentId === null && p.id !== post.value?.id)
@@ -343,6 +367,45 @@ function onPicked(item: MediaItem) {
 
 function onMediaLoaded(items: MediaItem[]) {
   media.value = { ...media.value, ...Object.fromEntries(items.map((m) => [m.id, m])) }
+}
+
+function onInlineMediaUploaded(item: MediaItem) {
+  media.value = { ...media.value, [item.id]: item }
+}
+
+const coverUploading = ref(false)
+async function uploadCoverFile(rawFile: File) {
+  if (coverUploading.value) return
+  coverUploading.value = true
+  error.value = ''
+  try {
+    const prepared = await prepareImageForUpload(rawFile, MAX_STORED_IMAGE_BYTES)
+    const item = await contentAdmin.uploadMedia(prepared.file, coverImageAlt.value.trim() || undefined)
+    media.value = { ...media.value, [item.id]: item }
+    coverMediaId.value = item.id
+    if (!coverImageAlt.value && item.altDefault) coverImageAlt.value = item.altDefault
+    message.value = prepared.converted
+      ? `Đã đặt ảnh bìa (${item.width}×${item.height} · tự nén ${formatBytes(prepared.originalBytes)} → ${formatBytes(item.bytes)}).`
+      : `Đã đặt ảnh bìa (${item.width}×${item.height} · ${formatBytes(item.bytes)}).`
+  } catch (e) {
+    error.value = e instanceof ApiError ? describe(e) : e instanceof Error ? e.message : 'Không tải được ảnh bìa.'
+  } finally {
+    coverUploading.value = false
+  }
+}
+
+function onCoverPaste(e: ClipboardEvent) {
+  const imgs = extractClipboardImages(e)
+  if (!imgs.length) return
+  e.preventDefault()
+  void uploadCoverFile(imgs[0]!)
+}
+
+function onCoverDrop(e: DragEvent) {
+  const f = e.dataTransfer?.files?.[0]
+  if (!f || !f.type.startsWith('image/')) return
+  e.preventDefault()
+  void uploadCoverFile(f)
 }
 
 // ---------- Tạo nhanh chủ đề ngay trong trình soạn ----------
@@ -475,7 +538,7 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 watch(title, (t) => { if (isNew.value && !slugTouched.value) slug.value = suggestSlug(t) })
-watch([title, excerpt, label, keyPoints, topicId, parentId, coverMediaId, coverImageAlt, seoTitle, seoDescription, sortOrder, isFeatured, blocks],
+watch([title, excerpt, label, keyPoints, topicId, parentId, coverMediaId, coverImageAlt, seoTitle, seoDescription, focusKeyword, sortOrder, isFeatured, blocks],
   () => {
     dirty.value = true
     scheduleDraftWrite()
@@ -529,9 +592,18 @@ onBeforeUnmount(() => {
           :aria-pressed="viewMode === m.id" @click="viewMode = m.id">{{ m.label }}</button>
       </div>
       <div class="ce-bar-actions">
+        <button
+          v-if="post?.status === 'pending_review'"
+          type="button"
+          class="btn-primary ce-approve-top"
+          :disabled="!canSave"
+          @click="approveNow"
+        >
+          ✓ Duyệt &amp; đăng ngay
+        </button>
         <button type="button" class="btn-outline" :disabled="!canSave" title="Ctrl/⌘ + S" @click="save">{{ isNew ? 'Tạo bản nháp' : 'Lưu' }}</button>
         <details ref="publishMenu" class="ce-menu">
-          <summary class="btn-primary" role="button">Đăng ▾</summary>
+          <summary class="btn-primary" role="button">{{ post?.status === 'pending_review' ? 'Tuỳ chọn duyệt ▾' : 'Đăng ▾' }}</summary>
           <div class="ce-menu-panel" role="menu">
             <button type="button" class="ce-menu-item" role="menuitem" :disabled="!canSave" @click="publishNow">▲ Lưu &amp; đăng ngay</button>
             <div class="ce-menu-sep" />
@@ -541,13 +613,31 @@ onBeforeUnmount(() => {
             <button type="button" class="ce-menu-item" role="menuitem" :disabled="!canSave || !scheduleAt" @click="schedule">⏱ Lưu &amp; hẹn giờ</button>
             <template v-if="post">
               <div class="ce-menu-sep" />
+              <button v-if="post.status === 'pending_review'" type="button" class="ce-menu-item" role="menuitem" :disabled="busy" @click="rejectReview(true)">✎ Chuyển về Bản nháp thường</button>
+              <button v-if="post.status === 'pending_review'" type="button" class="ce-menu-item" role="menuitem" :disabled="busy" @click="rejectReview(false)">✕ Từ chối (Lưu trữ)</button>
               <button v-if="post.status === 'published'" type="button" class="ce-menu-item" role="menuitem" :disabled="busy" @click="unpublish">↩ Gỡ khỏi web (về nháp)</button>
-              <button v-if="post.status !== 'archived'" type="button" class="ce-menu-item" role="menuitem" :disabled="busy" @click="archive">▢ Lưu trữ</button>
+              <button v-if="post.status !== 'archived' && post.status !== 'pending_review'" type="button" class="ce-menu-item" role="menuitem" :disabled="busy" @click="archive">▢ Lưu trữ</button>
             </template>
           </div>
         </details>
       </div>
     </header>
+
+    <div v-if="post?.status === 'pending_review'" class="ce-ai-review-banner" role="region" aria-label="Kiểm duyệt bài AI">
+      <div class="ce-ai-review-copy">
+        <strong>✦ Bài viết đang chờ kiểm duyệt ({{ post.source ? SOURCE_META[post.source]?.label : 'AI tự động' }})</strong>
+        <span>
+          Điểm đạt chuẩn số chữ &amp; SEO hiện tại: <b>{{ seoAiReport.score }}/100</b>
+          <template v-if="focusKeyword"> · Từ khoá mục tiêu: <b>{{ focusKeyword }}</b></template>.
+          Bài viết này chưa hiển thị với khách truy cập cho tới khi bạn bấm Duyệt.
+        </span>
+      </div>
+      <div class="ce-ai-review-actions">
+        <button type="button" class="btn-primary" :disabled="!canSave" @click="approveNow">✓ Duyệt &amp; Đăng ngay</button>
+        <button type="button" class="btn-outline" :disabled="busy" @click="rejectReview(true)">✎ Giữ làm nháp</button>
+        <button type="button" class="btn-outline danger" :disabled="busy" @click="rejectReview(false)">✕ Từ chối</button>
+      </div>
+    </div>
 
     <p v-if="error" class="adm-alert ce-msg" role="alert">
       <span>{{ error }}</span>
@@ -573,6 +663,11 @@ onBeforeUnmount(() => {
             <select v-model="type" class="ce-input"><option v-for="(l, t) in TYPE_LABELS" :key="t" :value="t">{{ l }}</option></select>
           </label>
           <textarea v-model="title" class="ce-title" rows="1" maxlength="200" required placeholder="Tiêu đề bài viết" aria-label="Tiêu đề" @keydown.enter.prevent />
+          <div class="ce-word-bar">
+            <span :class="{ ok: inRange(wm.titleWords, standards.titleMinWords, standards.titleMaxWords) && title.trim().length <= standards.titleMaxChars, warn: title.trim().length > 0 && (!inRange(wm.titleWords, standards.titleMinWords, standards.titleMaxWords) || title.trim().length > standards.titleMaxChars) }">
+              Tiêu đề: <b>{{ wm.titleWords }}</b> chữ (chuẩn {{ standards.titleMinWords }}–{{ standards.titleMaxWords }} chữ · {{ title.trim().length }}/{{ standards.titleMaxChars }} ký tự)
+            </span>
+          </div>
           <div v-if="isNew" class="ce-slug">
             <span class="ce-slug-prefix mono">{{ PUBLIC_PATH[type] ?? '/' }}</span>
             <input v-model="slug" class="ce-input mono" maxlength="150" pattern="[a-z0-9]+(-[a-z0-9]+)*" aria-label="Địa chỉ (slug)" @input="slugTouched = true" />
@@ -584,13 +679,24 @@ onBeforeUnmount(() => {
             <button type="button" class="btn-outline" :disabled="busy || newSlug === slug" @click="changeSlug">Đổi địa chỉ</button>
             <a v-if="publicUrl" class="ce-link" :href="publicUrl" target="_blank" rel="noopener">Xem trên web ↗</a>
           </div>
-          <label class="ce-field">Tóm tắt <small>Hiện trên thẻ bài và làm mô tả tìm kiếm khi không nhập mô tả SEO.</small>
+          <label class="ce-field">
+            <span class="ce-counter-row">
+              <span>Tóm tắt <small>Hiện trên thẻ bài và làm mô tả dự phòng.</small></span>
+              <em :class="{ ok: inRange(wm.excerptWords, standards.excerptMinWords, standards.excerptMaxWords), over: wm.excerptWords > standards.excerptMaxWords }">
+                {{ wm.excerptWords }} chữ (chuẩn {{ standards.excerptMinWords }}–{{ standards.excerptMaxWords }} chữ)
+              </em>
+            </span>
             <textarea v-model="excerpt" class="ce-input" rows="2" maxlength="500" />
           </label>
         </div>
 
-        <h3 class="ce-section-title">Nội dung</h3>
-        <BlockEditor v-model="blocks" :media="media" @pick-image="(id) => (picker = { target: 'block', blockId: id })" />
+        <div class="ce-section-head">
+          <h3 class="ce-section-title">Nội dung</h3>
+          <span class="ce-word-pill" :class="{ ok: inRange(wm.bodyWords, standards.bodyMinWords, standards.bodyMaxWords), over: wm.bodyWords > standards.bodyMaxWords }">
+            {{ wm.bodyWords }} chữ · chuẩn {{ standards.bodyMinWords }}–{{ standards.bodyMaxWords }} chữ
+          </span>
+        </div>
+        <BlockEditor v-model="blocks" :media="media" @pick-image="(id) => (picker = { target: 'block', blockId: id })" @media-uploaded="onInlineMediaUploaded" />
       </div>
 
       <section v-show="viewMode !== 'edit'" class="ce-preview" aria-label="Xem trước">
@@ -622,12 +728,15 @@ onBeforeUnmount(() => {
 
         <details class="ce-card" open>
           <summary>Ảnh bìa</summary>
-          <div class="ce-card-body">
+          <div class="ce-card-body" tabindex="0" @paste="onCoverPaste" @dragover.prevent @drop="onCoverDrop">
             <img v-if="coverUrl" :src="coverUrl" alt="" class="ce-cover" />
             <div class="ce-toolbar-row">
-              <button type="button" class="btn-outline" @click="picker = { target: 'cover' }">{{ coverUrl ? 'Đổi ảnh' : 'Chọn ảnh bìa' }}</button>
+              <button type="button" class="btn-outline" :disabled="coverUploading" @click="picker = { target: 'cover' }">
+                {{ coverUploading ? 'Đang nén & tải…' : coverUrl ? 'Đổi ảnh' : 'Chọn ảnh bìa' }}
+              </button>
               <button v-if="coverMediaId" type="button" class="ce-link danger" @click="coverMediaId = null">Bỏ ảnh bìa</button>
             </div>
+            <small class="ce-muted">Mẹo: kéo-thả ảnh hoặc bấm vào khung này rồi nhấn <code>Ctrl+V</code> để dán ảnh bìa (tự nén ≤ 2 MB).</small>
             <label class="ce-field">Mô tả ảnh bìa <input v-model="coverImageAlt" class="ce-input" maxlength="200" /></label>
           </div>
         </details>
@@ -689,11 +798,21 @@ onBeforeUnmount(() => {
               </li>
             </ul>
             <label class="ce-field">
-              <span class="ce-counter-row">Tiêu đề SEO <em :class="{ over: seoTitle.length > SEO_TITLE_MAX }">{{ seoTitle.length }}/{{ SEO_TITLE_MAX }}</em></span>
+              <span class="ce-counter-row">
+                <span>Tiêu đề SEO</span>
+                <em :class="{ over: seoTitle.length > seoTitleMax || wm.seoTitleWords > standards.seoTitleMaxWords }">
+                  {{ wm.seoTitleWords }}/{{ standards.seoTitleMinWords }}–{{ standards.seoTitleMaxWords }} chữ · {{ seoTitle.length }}/{{ seoTitleMax }} kt
+                </em>
+              </span>
               <input v-model="seoTitle" class="ce-input" maxlength="70" :placeholder="title" />
             </label>
             <label class="ce-field">
-              <span class="ce-counter-row">Mô tả SEO <em :class="{ over: seoDescription.length > SEO_DESC_MAX }">{{ seoDescription.length }}/{{ SEO_DESC_MAX }}</em></span>
+              <span class="ce-counter-row">
+                <span>Mô tả SEO</span>
+                <em :class="{ over: seoDescription.length > seoDescMax || wm.seoDescWords > standards.seoDescMaxWords }">
+                  {{ wm.seoDescWords }}/{{ standards.seoDescMinWords }}–{{ standards.seoDescMaxWords }} chữ · {{ seoDescription.length }}/{{ seoDescMax }} kt
+                </em>
+              </span>
               <textarea v-model="seoDescription" class="ce-input" rows="3" maxlength="160" :placeholder="excerpt" />
             </label>
           </div>
@@ -796,8 +915,22 @@ onBeforeUnmount(() => {
 .ce-serp .fallback { opacity: .55; }
 .ce-counter-row { display: flex; justify-content: space-between; align-items: center; }
 .ce-quick-topic { display: grid; gap: 8px; padding: 10px; border: 1px dashed var(--adm-axis); border-radius: 12px; background: #fdfcf9; }
-.ce-counter-row em { font-style: normal; font-weight: 500; color: var(--adm-ink-3); }
+.ce-counter-row em { font-style: normal; font-weight: 500; color: var(--adm-ink-3); font-size: 12px; }
+.ce-counter-row em.ok { color: #15803d; font-weight: 600; }
 .ce-counter-row em.over { color: var(--adm-critical); font-weight: 700; }
+.ce-approve-top { background: #16a34a; border-color: #16a34a; }
+.ce-ai-review-banner { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; padding: 14px 18px; border-radius: 18px; background: linear-gradient(135deg, #f5f3ff, #eef2ff); border: 1px solid #c4b5fd; }
+.ce-ai-review-copy { display: grid; gap: 4px; flex: 1 1 320px; font-size: 13px; color: #3b0764; }
+.ce-ai-review-copy strong { font-size: 14px; color: #4c1d95; }
+.ce-ai-review-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ce-word-bar { display: flex; justify-content: flex-end; font-size: 12px; color: var(--adm-ink-3); margin-top: -6px; }
+.ce-word-bar .ok { color: #15803d; }
+.ce-word-bar .warn { color: #b45309; }
+.ce-section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-top: 6px; }
+.ce-section-head .ce-section-title { margin: 0; }
+.ce-word-pill { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #f1f5f9; color: var(--adm-ink-2); }
+.ce-word-pill.ok { background: #dcfce7; color: #166534; }
+.ce-word-pill.over { background: #fee2e2; color: #991b1b; }
 .ce-seo-badge { margin-left: auto; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
 .ce-seo-badge.good { background: #dcfce7; color: #166534; }
 .ce-seo-badge.fair { background: #fef3c7; color: #92400e; }

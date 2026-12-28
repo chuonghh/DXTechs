@@ -3,6 +3,7 @@ import MainLayout from '../layouts/MainLayout.vue'
 import HomeView from '../views/HomeView.vue'
 import { useAuthStore } from '../stores/auth'
 import { applySeoHead } from '../composables/useSeoHead'
+import { CONSOLE_BASE_PATH, SHOW_CUSTOMER_AUTH_UI } from '../config/features'
 
 // Trang chủ tải ngay; các trang còn lại tách thành chunk riêng và chỉ tải khi người dùng mở,
 // để lần tải đầu không phải kéo toàn bộ ứng dụng (Admin, Checkout, Account... rất lớn).
@@ -14,6 +15,8 @@ const AuthView = () => import('../views/AuthView.vue')
 const AccountView = () => import('../views/AccountView.vue')
 const AdminView = () => import('../views/AdminView.vue')
 const ContentAdminView = () => import('../views/ContentAdminView.vue')
+const DxConsoleLoginView = () => import('../views/DxConsoleLoginView.vue')
+const DxConsoleLayout = () => import('../layouts/DxConsoleLayout.vue')
 const OrderView = () => import('../views/OrderView.vue')
 const AboutView = () => import('../views/AboutView.vue')
 const InfoView = () => import('../views/InfoView.vue')
@@ -34,17 +37,37 @@ const router = createRouter({
   },
   routes: [
     {
-      path: '/admin',
-      name: 'admin',
-      component: AdminView,
-      meta: { requiresAdmin: true },
+      path: `${CONSOLE_BASE_PATH}/login`,
+      name: 'console-login',
+      component: DxConsoleLoginView,
+      meta: { consoleLogin: true },
     },
     {
-      // CT-C2 (ADR-015): quản trị nội dung — biên tập viên và admin.
+      path: CONSOLE_BASE_PATH,
+      component: DxConsoleLayout,
+      children: [
+        { path: '', redirect: `${CONSOLE_BASE_PATH}/content` },
+        {
+          path: 'content',
+          name: 'content-admin',
+          component: ContentAdminView,
+          meta: { requiresContent: true },
+        },
+        {
+          path: 'system',
+          name: 'admin',
+          component: AdminView,
+          meta: { requiresAdmin: true },
+        },
+      ],
+    },
+    {
+      path: '/admin',
+      redirect: (to) => ({ path: `${CONSOLE_BASE_PATH}/system`, query: to.query }),
+    },
+    {
       path: '/quan-tri-noi-dung',
-      name: 'content-admin',
-      component: ContentAdminView,
-      meta: { requiresContent: true },
+      redirect: (to) => ({ path: `${CONSOLE_BASE_PATH}/content`, query: to.query }),
     },
     {
       path: '/',
@@ -84,6 +107,27 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   const auth = useAuthStore()
   await auth.init()
+
+  // Cổng quản trị riêng /dx-console: chỉ dành cho admin & editor.
+  if (to.meta.consoleLogin) {
+    if (auth.canManageContent) return { path: `${CONSOLE_BASE_PATH}/content` }
+    return true
+  }
+  if (to.path.startsWith(CONSOLE_BASE_PATH)) {
+    if (!auth.isAuthenticated || !auth.canManageContent) {
+      return { name: 'console-login', query: { redirect: to.fullPath } }
+    }
+    if (to.meta.requiresAdmin && !auth.isAdmin) {
+      return { path: `${CONSOLE_BASE_PATH}/content` }
+    }
+    return true
+  }
+
+  // Khi ẩn đăng nhập khách trên giao diện công khai: chặn mở trực tiếp /dang-nhap, /dang-ky, /tai-khoan, /don-hang.
+  if (!SHOW_CUSTOMER_AUTH_UI && (to.meta.guestOnly || to.meta.requiresAuth)) {
+    return { path: '/' }
+  }
+
   if ((to.meta.requiresAuth || to.meta.requiresAdmin || to.meta.requiresContent) && !auth.isAuthenticated) {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
@@ -141,8 +185,9 @@ router.afterEach((to) => {
       title: 'Phần mềm bản quyền chính hãng',
       description: 'Giải pháp phần mềm bản quyền đầy đủ hóa đơn VAT và hỗ trợ triển khai tại DXTechs.',
     },
-    admin: { title: 'Quản trị hệ thống', description: 'Bảng điều khiển quản trị DXTechs.', noindex: true },
-    'content-admin': { title: 'Quản trị nội dung SEO AI', description: 'Trình biên tập và xuất bản nội dung DXTechs.', noindex: true },
+    admin: { title: 'DX-Console — Quản trị hệ thống', description: 'Bảng điều khiển quản trị DXTechs.', noindex: true },
+    'content-admin': { title: 'DX-Console — Quản trị nội dung & AI', description: 'Trình biên tập, kiểm duyệt AI và xuất bản nội dung DXTechs.', noindex: true },
+    'console-login': { title: 'Đăng nhập DX-Console', description: 'Cổng đăng nhập quản trị nội bộ DXTechs.', noindex: true },
     account: { title: 'Tài khoản khách hàng', description: 'Quản lý tài khoản và đơn hàng DXTechs.', noindex: true },
     orders: { title: 'Đơn hàng', description: 'Lịch sử đơn hàng DXTechs.', noindex: true },
     cart: { title: 'Giỏ hàng', description: 'Giỏ hàng DXTechs.', noindex: true },

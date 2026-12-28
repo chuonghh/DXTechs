@@ -1,16 +1,21 @@
 <script setup lang="ts">
-// Thư viện ảnh (CT-C2, giao diện CT-UI). Chế độ "pick": bấm ảnh để chọn (khối ảnh, ảnh bìa). Server tự xoá EXIF/GPS,
-// chống tải trùng, chặn xoá ảnh đang được bài dùng (409). CT-UI: kéo-thả tệp để tải lên, sao chép URL, xác nhận xoá bằng hộp thoại.
-import { onMounted, ref } from 'vue'
+// Thư viện ảnh (CT-C2, giao diện CT-UI). Chế độ "pick": bấm ảnh để chọn (khối ảnh, ảnh bìa).
+// Hỗ trợ kéo-thả, chọn tệp hoặc Ctrl+V dán trực tiếp từ Clipboard; tự động chuyển sang WebP & nén <= 2 MB.
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ApiError, contentAdmin, type MediaItem } from '../api'
 import { askConfirm } from './confirm'
+import {
+  ACCEPTED_UPLOAD_MIMES,
+  extractClipboardImages,
+  formatBytes,
+  MAX_INPUT_IMAGE_BYTES,
+  MAX_STORED_IMAGE_BYTES,
+  prepareImageForUpload,
+} from './imageProcessor'
 import { dateTime, kb } from './meta'
 
 const props = defineProps<{ pick?: boolean }>()
 const emit = defineEmits<{ picked: [item: MediaItem]; loaded: [items: MediaItem[]] }>()
-
-const MAX_BYTES = 5 * 1024 * 1024
-const ACCEPT = ['image/jpeg', 'image/png', 'image/webp']
 
 const items = ref<MediaItem[]>([])
 const cursor = ref<string | null>(null)
@@ -42,22 +47,35 @@ async function load(more = false) {
   }
 }
 
-async function upload(file: File) {
-  if (!ACCEPT.includes(file.type)) return say('Chỉ nhận ảnh JPEG, PNG hoặc WebP.', true)
-  if (file.size > MAX_BYTES) return say('Ảnh tối đa 5 MB.', true)
+async function upload(rawFile: File) {
+  if (!rawFile.type.startsWith('image/') || rawFile.type === 'image/svg+xml') {
+    return say('Chỉ nhận ảnh JPEG, PNG hoặc WebP (không nhận SVG).', true)
+  }
+  if (rawFile.size > MAX_INPUT_IMAGE_BYTES) {
+    return say(`Ảnh gốc tối đa ${formatBytes(MAX_INPUT_IMAGE_BYTES)} (hệ thống sẽ tự nén xuống ≤ 2 MB).`, true)
+  }
+
   uploading.value = true
-  say('')
+  say('Đang tối ưu & tải ảnh…')
   try {
-    const item = await contentAdmin.uploadMedia(file, alt.value.trim() || undefined)
-    say(item.duplicate
-      ? 'Ảnh này đã có trong thư viện — dùng lại ảnh cũ.'
-      : `Đã tải ảnh ${item.width}×${item.height}${item.metadataBytesRemoved ? ` (đã xoá ${item.metadataBytesRemoved} byte thông tin máy ảnh/vị trí)` : ''}.`)
+    const prepared = await prepareImageForUpload(rawFile, MAX_STORED_IMAGE_BYTES)
+    const item = await contentAdmin.uploadMedia(prepared.file, alt.value.trim() || undefined)
+    const compressionNote = prepared.converted
+      ? ` · tự chuyển WebP & giảm từ ${formatBytes(prepared.originalBytes)} còn ${formatBytes(item.bytes)}`
+      : item.metadataBytesRemoved
+        ? ` · đã xoá ${item.metadataBytesRemoved} byte EXIF/vị trí`
+        : ''
+    say(
+      item.duplicate
+        ? 'Ảnh này đã có trong thư viện — dùng lại ảnh cũ.'
+        : `Đã tải ảnh ${item.width}×${item.height} (${formatBytes(item.bytes)})${compressionNote}.`,
+    )
     items.value = [item, ...items.value.filter((m) => m.id !== item.id)]
     alt.value = ''
     emit('loaded', items.value)
     if (props.pick) emit('picked', item)
   } catch (e) {
-    say(e instanceof ApiError ? e.message : 'Tải ảnh thất bại.', true)
+    say(e instanceof ApiError ? e.message : e instanceof Error ? e.message : 'Tải ảnh thất bại.', true)
   } finally {
     uploading.value = false
   }
@@ -74,6 +92,14 @@ function onDrop(event: DragEvent) {
   dragOver.value = false
   const file = event.dataTransfer?.files?.[0]
   if (file && !uploading.value) void upload(file)
+}
+
+function onWindowPaste(event: ClipboardEvent) {
+  if (event.defaultPrevented || uploading.value) return
+  const pasted = extractClipboardImages(event)
+  if (!pasted.length) return
+  event.preventDefault()
+  void upload(pasted[0]!)
 }
 
 async function copyUrl(item: MediaItem) {
@@ -104,7 +130,14 @@ async function remove(item: MediaItem) {
   }
 }
 
-onMounted(() => void load())
+onMounted(() => {
+  window.addEventListener('paste', onWindowPaste)
+  void load()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('paste', onWindowPaste)
+})
 </script>
 
 <template>
@@ -112,12 +145,12 @@ onMounted(() => void load())
     <div class="ml-drop" :class="{ over: dragOver, busy: uploading }"
       @dragover.prevent="dragOver = true" @dragleave="dragOver = false" @drop.prevent="onDrop">
       <div class="ml-drop-copy">
-        <strong>{{ uploading ? 'Đang tải ảnh…' : 'Kéo ảnh vào đây để tải lên' }}</strong>
-        <small>JPEG, PNG, WebP · tối đa 5 MB và 6000×6000 px. Thông tin máy ảnh/vị trí (EXIF) được xoá tự động — ảnh điện thoại nên xoay đúng chiều trước.</small>
+        <strong>{{ uploading ? 'Đang nén & tải ảnh…' : 'Kéo-thả, chọn tệp hoặc nhấn Ctrl+V để dán ảnh' }}</strong>
+        <small>Nhận ảnh tới 25 MB · hệ thống tự động xoay chiều EXIF, chuyển sang WebP và nén xuống <b>≤ 2 MB</b>, xoá sạch thông tin vị trí GPS.</small>
       </div>
       <input v-model="alt" class="ce-input" maxlength="200" placeholder="Mô tả ảnh mặc định (tuỳ chọn)" aria-label="Mô tả ảnh mặc định" />
       <button type="button" class="btn-primary" :disabled="uploading" @click="fileInput?.click()">Chọn tệp…</button>
-      <input ref="fileInput" type="file" :accept="ACCEPT.join(',')" hidden @change="onFileChange" />
+      <input ref="fileInput" type="file" :accept="ACCEPTED_UPLOAD_MIMES.join(',')" hidden @change="onFileChange" />
     </div>
     <p v-if="message" :class="failed ? 'adm-alert' : 'adm-ok'" role="status">{{ message }}</p>
 
@@ -138,7 +171,7 @@ onMounted(() => void load())
         </figcaption>
       </figure>
     </div>
-    <p v-if="!items.length && !loading" class="ce-muted ml-empty">Chưa có ảnh nào — kéo ảnh đầu tiên vào khung phía trên.</p>
+    <p v-if="!items.length && !loading" class="ce-muted ml-empty">Chưa có ảnh nào — kéo ảnh hoặc nhấn Ctrl+V để dán ảnh đầu tiên.</p>
     <button v-if="cursor" type="button" class="btn-outline ml-more" :disabled="loading" @click="load(true)">{{ loading ? 'Đang tải…' : 'Tải thêm' }}</button>
   </section>
 </template>

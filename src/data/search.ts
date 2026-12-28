@@ -1,4 +1,5 @@
 import { articles } from './articles'
+import { SHOW_CUSTOMER_AUTH_UI } from '../config/features'
 import { categories, products } from './products'
 import {
   staticSolutionCategories as solutionCategories,
@@ -109,8 +110,10 @@ const additionalResources: SearchResult[] = [
   { id: 'project-digital', title: 'Tối ưu hiện diện số', description: 'Dự án SEO, phân tích, trải nghiệm website và đo lường hiệu quả.', category: 'Dự án', path: '/du-an', kind: 'page' },
 ]
 
+const HIDDEN_CUSTOMER_AUTH_IDS = new Set(['page-account', 'page-orders', 'page-login', 'page-register'])
+
 export const searchEntries: SearchResult[] = [
-  ...pageEntries,
+  ...pageEntries.filter((entry) => SHOW_CUSTOMER_AUTH_UI || !HIDDEN_CUSTOMER_AUTH_IDS.has(entry.id)),
   ...categoryEntries,
   ...solutionEntries,
   ...additionalResources,
