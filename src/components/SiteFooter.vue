@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { RouterLink } from 'vue-router'
+import { SHOW_CUSTOMER_AUTH_UI } from '../config/features'
 
 const newsletterEmail = ref('')
 const subscribeSuccess = ref(false)
@@ -184,15 +185,27 @@ function scrollToTop() {
               <span class="nav-chevron" aria-hidden="true">›</span>
             </RouterLink>
           </li>
-          <li>
+          <li v-if="SHOW_CUSTOMER_AUTH_UI">
             <RouterLink to="/don-hang" class="footer-nav-item">
               <span>Tra cứu giấy phép &amp; Đơn hàng</span>
               <span class="nav-chevron" aria-hidden="true">›</span>
             </RouterLink>
           </li>
-          <li>
+          <li v-else>
+            <RouterLink to="/giai-phap/dao-tao" class="footer-nav-item">
+              <span>Đào tạo AI Doanh nghiệp</span>
+              <span class="nav-chevron" aria-hidden="true">›</span>
+            </RouterLink>
+          </li>
+          <li v-if="SHOW_CUSTOMER_AUTH_UI">
             <RouterLink to="/tai-khoan" class="footer-nav-item">
               <span>Tài khoản khách hàng</span>
+              <span class="nav-chevron" aria-hidden="true">›</span>
+            </RouterLink>
+          </li>
+          <li v-else>
+            <RouterLink to="/giai-phap/dich-vu" class="footer-nav-item">
+              <span>Phát triển Phần mềm May đo</span>
               <span class="nav-chevron" aria-hidden="true">›</span>
             </RouterLink>
           </li>

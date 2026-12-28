@@ -14,6 +14,7 @@ import { formatPrice } from '../data/products'
 import { findSearchResults, normalizeSearch, searchEntries, type SearchResult } from '../data/search'
 import { useShopStore } from '../stores/shop'
 import { useContentStore } from '../stores/content'
+import { CONSOLE_BASE_PATH, SHOW_CUSTOMER_AUTH_UI } from '../config/features'
 
 const shop = useShopStore()
 const route = useRoute()
@@ -366,8 +367,8 @@ const newsMenuGroups = computed<NewsMenuGroup[]>(() => {
       </div>
       <div class="header-actions">
 
-        <!-- User Profile Dropdown -->
-        <div v-if="shop.user" class="top-user-menu-container">
+        <!-- User Profile Dropdown: khi tắt đăng nhập khách, chỉ hiện cho nhân sự quản trị đã đăng nhập qua /dx-console -->
+        <div v-if="shop.user && (SHOW_CUSTOMER_AUTH_UI || shop.user.role === 'admin' || shop.user.role === 'editor')" class="top-user-menu-container">
           <button
             type="button"
             class="top-account-link user-trigger-btn"
@@ -396,22 +397,22 @@ const newsMenuGroups = computed<NewsMenuGroup[]>(() => {
             </div>
 
             <div class="user-popover-links">
-              <RouterLink to="/tai-khoan" class="popover-link">
+              <RouterLink v-if="SHOW_CUSTOMER_AUTH_UI" to="/tai-khoan" class="popover-link">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
                 <span>Tổng quan tài khoản</span>
               </RouterLink>
-              <RouterLink to="/don-hang" class="popover-link">
+              <RouterLink v-if="SHOW_CUSTOMER_AUTH_UI" to="/don-hang" class="popover-link">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3"/></svg>
                 <span>Kho Giấy phép &amp; Đơn hàng</span>
               </RouterLink>
-              <RouterLink v-if="shop.user.role === 'admin' || shop.user.role === 'editor'" to="/quan-tri-noi-dung" class="popover-link">
+              <RouterLink v-if="shop.user.role === 'admin' || shop.user.role === 'editor'" :to="`${CONSOLE_BASE_PATH}/content`" class="popover-link">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
-                <span>Quản trị nội dung</span>
+                <span>Quản trị nội dung &amp; AI</span>
               </RouterLink>
-              <RouterLink v-if="shop.user.role === 'admin'" to="/admin" class="popover-link admin-link-highlight">
+              <RouterLink v-if="shop.user.role === 'admin'" :to="`${CONSOLE_BASE_PATH}/system`" class="popover-link admin-link-highlight">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                <span>Trang Quản trị Admin</span>
-                <span class="tag-live">PRO</span>
+                <span>Quản trị hệ thống</span>
+                <span class="tag-live">DX</span>
               </RouterLink>
             </div>
 
@@ -427,7 +428,7 @@ const newsMenuGroups = computed<NewsMenuGroup[]>(() => {
           </div>
         </div>
 
-        <RouterLink v-else class="top-account-link" to="/dang-nhap">
+        <RouterLink v-else-if="SHOW_CUSTOMER_AUTH_UI" class="top-account-link" to="/dang-nhap">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 20a7 7 0 0 1 14 0"></path></svg>
           <span>Đăng nhập</span>
         </RouterLink>
@@ -670,15 +671,15 @@ const newsMenuGroups = computed<NewsMenuGroup[]>(() => {
         </div>
         <RouterLink to="/lien-he" @mouseenter="closeAllMenus" @click="closeAllMenus">Liên hệ</RouterLink>
 
-        <!-- Admin Portal Nav Shortcut if Admin -->
+        <!-- DX-Console Nav Shortcut if Admin or Editor -->
         <RouterLink
-          v-if="shop.user?.role === 'admin'"
-          to="/admin"
+          v-if="shop.user?.role === 'admin' || shop.user?.role === 'editor'"
+          :to="`${CONSOLE_BASE_PATH}/content`"
           class="nav-admin-link"
-          title="Trang quản trị hệ thống"
+          title="Bảng điều khiển quản trị DX-Console"
         >
           <span class="admin-link-dot"></span>
-          <span>Admin Portal</span>
+          <span>DX-Console</span>
         </RouterLink>
       </nav>
       <button
@@ -739,18 +740,19 @@ const newsMenuGroups = computed<NewsMenuGroup[]>(() => {
       </summary>
       <nav class="mobile-nav" aria-label="Điều hướng trên thiết bị di động">
         <RouterLink
-          v-if="shop.user?.role === 'admin'"
-          to="/admin"
+          v-if="shop.user?.role === 'admin' || shop.user?.role === 'editor'"
+          :to="`${CONSOLE_BASE_PATH}/content`"
           class="mobile-admin-link"
         >
           <svg class="mobile-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <circle cx="12" cy="12" r="3"></circle>
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
           </svg>
-          <span>Quản trị Admin</span>
+          <span>DX-Console Quản trị</span>
         </RouterLink>
 
         <RouterLink
+          v-if="SHOW_CUSTOMER_AUTH_UI"
           :to="shop.user ? '/tai-khoan' : '/dang-nhap'"
           class="mobile-account-link"
         >

@@ -1,6 +1,42 @@
-import type { ContentBlock, PostInput } from '../api'
+import type { ContentBlock, EditorialStandardsInput, PostInput } from '../api'
 import { spansText } from '../api'
 import { emptyBlock, quickTextToBlocks, suggestSlug, toContentBlocks, type EditBlock } from './blocks'
+import { countWords } from './meta'
+
+export const DEFAULT_EDITORIAL_STANDARDS: EditorialStandardsInput = {
+  titleMinWords: 6,
+  titleMaxWords: 18,
+  titleMaxChars: 75,
+  seoTitleMinWords: 5,
+  seoTitleMaxWords: 15,
+  seoTitleMinChars: 30,
+  seoTitleMaxChars: 65,
+  seoDescMinWords: 16,
+  seoDescMaxWords: 38,
+  seoDescMinChars: 100,
+  seoDescMaxChars: 155,
+  excerptMinWords: 15,
+  excerptMaxWords: 45,
+  bodyMinWords: 600,
+  bodyMaxWords: 1600,
+  maxParagraphWords: 110,
+  minH2Count: 3,
+  requireQuestionH2: true,
+  minFaqCount: 2,
+  minKeyPoints: 3,
+  requireCallout: true,
+  requireInternalLinkOrCta: true,
+  requireCoverImage: false,
+  forbiddenWords: [],
+  brandGuidelines: null,
+  dailyEnabled: false,
+  dailyHourVn: 7,
+  dailyQuota: 1,
+  autoSuggestTopicWhenQueueEmpty: true,
+  defaultPostType: 'news',
+  defaultTopicId: null,
+  aiModel: 'gemini-2.5-flash',
+}
 
 export interface SeoAiCheck {
   id: string
@@ -10,10 +46,20 @@ export interface SeoAiCheck {
   weight: number
 }
 
+export interface SeoAiWordMetrics {
+  titleWords: number
+  seoTitleWords: number
+  seoDescWords: number
+  excerptWords: number
+  bodyWords: number
+  maxParagraphWords: number
+}
+
 export interface SeoAiReport {
   score: number
   level: 'good' | 'fair' | 'low'
   checks: SeoAiCheck[]
+  metrics: SeoAiWordMetrics
 }
 
 export interface ParsedBatchArticle {
@@ -34,25 +80,34 @@ function normalizeForMatch(value: string): string {
     .trim()
 }
 
-export function analyzeSeoAi(data: {
-  title: string
-  slug: string
-  excerpt: string
-  seoTitle?: string | null
-  seoDescription?: string | null
-  keyPoints: string[]
-  blocks: ContentBlock[]
-  keyword?: string
-}): SeoAiReport {
-  const effectiveTitle = (data.seoTitle?.trim() || data.title).trim()
-  const effectiveDesc = (data.seoDescription?.trim() || data.excerpt).trim()
+export function analyzeSeoAi(
+  data: {
+    title: string
+    slug: string
+    excerpt: string
+    seoTitle?: string | null
+    seoDescription?: string | null
+    keyPoints: string[]
+    blocks: ContentBlock[]
+    keyword?: string
+    hasCover?: boolean
+  },
+  standards?: Partial<EditorialStandardsInput> | null,
+): SeoAiReport {
+  const std: EditorialStandardsInput = { ...DEFAULT_EDITORIAL_STANDARDS, ...(standards ?? {}) }
+  const cleanTitle = data.title.trim()
+  const cleanExcerpt = data.excerpt.trim()
+  const effectiveTitle = (data.seoTitle?.trim() || cleanTitle).trim()
+  const effectiveDesc = (data.seoDescription?.trim() || cleanExcerpt).trim()
   const h2s = data.blocks.filter((b): b is Extract<ContentBlock, { type: 'heading' }> => b.type === 'heading' && b.level === 2)
   const faqs = data.blocks.filter((b) => b.type === 'faq')
   const callouts = data.blocks.filter((b) => b.type === 'callout')
+  const paragraphs = data.blocks.filter((b): b is Extract<ContentBlock, { type: 'paragraph' }> => b.type === 'paragraph')
   const hasCtaOrInternalLink = data.blocks.some(
     (b) =>
       b.type === 'cta' ||
       (b.type === 'paragraph' && b.spans.some((s) => !!s.href && s.href.startsWith('/'))) ||
+      (b.type === 'callout' && b.spans.some((s) => !!s.href && s.href.startsWith('/'))) ||
       (b.type === 'list' && b.items.some((it) => it.some((s) => !!s.href && s.href.startsWith('/')))),
   )
 
@@ -62,70 +117,149 @@ export function analyzeSeoAi(data: {
       if (b.type === 'paragraph' || b.type === 'callout' || b.type === 'quote') return spansText(b.spans)
       if (b.type === 'list') return b.items.map(spansText).join(' ')
       if (b.type === 'faq') return `${b.question} ${spansText(b.answer)}`
+      if (b.type === 'cta') return b.label
       return ''
     })
     .join(' ')
 
+  const titleWords = countWords(cleanTitle)
+  const seoTitleWords = countWords(effectiveTitle)
+  const seoDescWords = countWords(effectiveDesc)
+  const excerptWords = countWords(cleanExcerpt)
+  const bodyWords = countWords(bodyText)
+  const maxParagraphWords = paragraphs.reduce((m, p) => Math.max(m, countWords(spansText(p.spans))), 0)
+
   const kw = normalizeForMatch(data.keyword || '')
-  const hasQuestionH2 = h2s.some((h) => /\?|là gì|như thế nào|tại sao|khi nào|cách|quy trình|lợi ích/i.test(h.text))
+  const hasQuestionH2 = h2s.some((h) => /\?|là gì|như thế nào|vì sao|tại sao|khi nào|bao nhiêu|ở đâu|cách|làm sao/i.test(h.text))
   const kwInTitleAndBody =
-    !kw || (normalizeForMatch(effectiveTitle).includes(kw) && normalizeForMatch(`${effectiveDesc} ${bodyText}`).includes(kw))
+    !kw || (normalizeForMatch(`${cleanTitle} ${effectiveTitle}`).includes(kw) && normalizeForMatch(`${effectiveDesc} ${bodyText}`).includes(kw))
 
   const checks: SeoAiCheck[] = [
     {
+      id: 'title-words',
+      label: `Tiêu đề chính (${std.titleMinWords}–${std.titleMaxWords} chữ · ≤${std.titleMaxChars} ký tự)`,
+      passed: titleWords >= std.titleMinWords && titleWords <= std.titleMaxWords && cleanTitle.length > 0 && cleanTitle.length <= std.titleMaxChars,
+      detail: `${titleWords} chữ · ${cleanTitle.length} ký tự`,
+      weight: 14,
+    },
+    {
       id: 'seo-title',
-      label: 'Tiêu đề SEO chuẩn (30–65 ký tự)',
-      passed: effectiveTitle.length >= 30 && effectiveTitle.length <= 65,
-      detail: `${effectiveTitle.length} ký tự`,
-      weight: 15,
+      label: `Tiêu đề SEO (${std.seoTitleMinWords}–${std.seoTitleMaxWords} chữ · ${std.seoTitleMinChars}–${std.seoTitleMaxChars} ký tự)`,
+      passed:
+        seoTitleWords >= std.seoTitleMinWords &&
+        seoTitleWords <= std.seoTitleMaxWords &&
+        effectiveTitle.length >= std.seoTitleMinChars &&
+        effectiveTitle.length <= std.seoTitleMaxChars,
+      detail: `${seoTitleWords} chữ · ${effectiveTitle.length} ký tự`,
+      weight: 12,
     },
     {
       id: 'seo-desc',
-      label: 'Mô tả SEO / Tóm tắt trả lời trực tiếp (100–160 ký tự)',
-      passed: effectiveDesc.length >= 100 && effectiveDesc.length <= 160,
-      detail: `${effectiveDesc.length} ký tự`,
-      weight: 15,
+      label: `Mô tả SEO (${std.seoDescMinWords}–${std.seoDescMaxWords} chữ · ${std.seoDescMinChars}–${std.seoDescMaxChars} ký tự)`,
+      passed:
+        seoDescWords >= std.seoDescMinWords &&
+        seoDescWords <= std.seoDescMaxWords &&
+        effectiveDesc.length >= std.seoDescMinChars &&
+        effectiveDesc.length <= std.seoDescMaxChars,
+      detail: `${seoDescWords} chữ · ${effectiveDesc.length} ký tự`,
+      weight: 12,
+    },
+    {
+      id: 'excerpt-words',
+      label: `Tóm tắt mở đầu (${std.excerptMinWords}–${std.excerptMaxWords} chữ)`,
+      passed:
+        std.excerptMinWords === 0
+          ? excerptWords <= std.excerptMaxWords
+          : excerptWords >= std.excerptMinWords && excerptWords <= std.excerptMaxWords,
+      detail: `${excerptWords} chữ`,
+      weight: 10,
+    },
+    {
+      id: 'body-words',
+      label: `Số chữ nội dung bài viết (${std.bodyMinWords}–${std.bodyMaxWords} chữ)`,
+      passed: bodyWords >= std.bodyMinWords && bodyWords <= std.bodyMaxWords,
+      detail: `${bodyWords} chữ`,
+      weight: 20,
+    },
+    {
+      id: 'para-words',
+      label: `Đoạn văn dễ đọc (≤ ${std.maxParagraphWords} chữ/đoạn)`,
+      passed: paragraphs.length > 0 && maxParagraphWords <= std.maxParagraphWords,
+      detail: paragraphs.length ? `max ${maxParagraphWords} chữ` : '0 đoạn',
+      weight: 6,
     },
     {
       id: 'keyword',
-      label: kw ? `Từ khóa "${data.keyword?.trim()}" có trong tiêu đề & bài` : 'Slug & tiêu đề rõ từ khóa chính',
-      passed: kw ? kwInTitleAndBody : !!data.slug && data.title.trim().length >= 15,
-      detail: kw ? (kwInTitleAndBody ? 'Đã phủ từ khóa' : 'Nên xuất hiện ở tiêu đề và nội dung') : 'Chưa nhập từ khóa mục tiêu',
-      weight: 15,
+      label: kw ? `Từ khóa "${data.keyword?.trim()}" ở tiêu đề & thân bài` : 'Slug & tiêu đề rõ chủ đề',
+      passed: kw ? kwInTitleAndBody : !!data.slug && titleWords >= std.titleMinWords,
+      detail: kw ? (kwInTitleAndBody ? 'Đã phủ từ khóa' : 'Cần xuất hiện ở tiêu đề & nội dung') : 'Chưa nhập từ khóa',
+      weight: 8,
     },
     {
       id: 'keypoints',
-      label: 'Có >= 3 Ý chính (TL;DR để AI trích dẫn nhanh)',
-      passed: data.keyPoints.length >= 3 || callouts.length >= 1,
-      detail: `${data.keyPoints.length} ý chính`,
-      weight: 15,
+      label: `Có ≥ ${std.minKeyPoints} Ý chính${std.requireCallout ? ' & Callout nổi bật' : ''}`,
+      passed: data.keyPoints.length >= std.minKeyPoints && (!std.requireCallout || callouts.length >= 1),
+      detail: `${data.keyPoints.length} ý · ${callouts.length} callout`,
+      weight: 6,
     },
     {
       id: 'h2-structure',
-      label: 'Có >= 2 mục H2 (ưu tiên tiêu đề dạng câu hỏi)',
-      passed: h2s.length >= 2 && hasQuestionH2,
-      detail: `${h2s.length} H2${hasQuestionH2 ? ' · có câu hỏi' : ' · chưa dạng câu hỏi'}`,
-      weight: 15,
+      label: `Có ≥ ${std.minH2Count} mục H2${std.requireQuestionH2 ? ' (có H2 câu hỏi)' : ''}`,
+      passed: h2s.length >= std.minH2Count && (!std.requireQuestionH2 || hasQuestionH2),
+      detail: `${h2s.length} H2${hasQuestionH2 ? ' · có câu hỏi' : ''}`,
+      weight: 6,
     },
     {
       id: 'faq-schema',
-      label: 'Có >= 2 khối Hỏi – Đáp (tự sinh FAQPage Schema cho Google & AI)',
-      passed: faqs.length >= 2,
+      label: `Có ≥ ${std.minFaqCount} khối Hỏi – Đáp (FAQ Schema)`,
+      passed: faqs.length >= std.minFaqCount,
       detail: `${faqs.length} FAQ`,
-      weight: 15,
-    },
-    {
-      id: 'internal-cta',
-      label: 'Có liên kết nội bộ / Nút CTA điều hướng về dịch vụ',
-      passed: hasCtaOrInternalLink,
-      detail: hasCtaOrInternalLink ? 'Đã gắn CTA/Link' : 'Thiếu nút điều hướng',
-      weight: 10,
+      weight: 6,
     },
   ]
 
-  const score = checks.reduce((acc, c) => acc + (c.passed ? c.weight : 0), 0)
+  if (std.requireInternalLinkOrCta) {
+    checks.push({
+      id: 'internal-cta',
+      label: 'Có liên kết nội bộ / Nút CTA chuyển đổi',
+      passed: hasCtaOrInternalLink,
+      detail: hasCtaOrInternalLink ? 'Đã gắn' : 'Chưa có',
+      weight: 5,
+    })
+  }
+
+  if (std.requireCoverImage) {
+    checks.push({
+      id: 'cover',
+      label: 'Bắt buộc có ảnh bìa',
+      passed: !!data.hasCover,
+      detail: data.hasCover ? 'Đã chọn' : 'Thiếu ảnh bìa',
+      weight: 5,
+    })
+  }
+
+  if (std.forbiddenWords.length > 0) {
+    const combined = `${cleanTitle} ${cleanExcerpt} ${effectiveTitle} ${effectiveDesc} ${data.keyPoints.join(' ')} ${bodyText}`.toLowerCase()
+    const hit = std.forbiddenWords.filter((w) => w.trim() && combined.includes(w.trim().toLowerCase()))
+    checks.push({
+      id: 'forbidden',
+      label: 'Không chứa từ ngữ cấm',
+      passed: hit.length === 0,
+      detail: hit.length === 0 ? 'Hợp lệ' : `Chứa: ${hit.join(', ')}`,
+      weight: 10,
+    })
+  }
+
+  const totalWeight = checks.reduce((s, c) => s + c.weight, 0)
+  const earned = checks.reduce((s, c) => s + (c.passed ? c.weight : 0), 0)
+  const score = totalWeight > 0 ? Math.round((earned * 100) / totalWeight) : 100
   const level = score >= 80 ? 'good' : score >= 55 ? 'fair' : 'low'
-  return { score, level, checks }
+  return {
+    score,
+    level,
+    checks,
+    metrics: { titleWords, seoTitleWords, seoDescWords, excerptWords, bodyWords, maxParagraphWords },
+  }
 }
 
 /** Tạo bộ khối chuẩn SEO Google + AI Search (GEO) để biên tập viên điền nhanh trong PostEditor. */

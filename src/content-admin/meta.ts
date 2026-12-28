@@ -1,23 +1,47 @@
-// Nhãn, trạng thái và định dạng dùng chung cho giao diện biên tập nội dung (CT-UI).
-import type { AdminPostRow, LeadStatus, PostType } from '../api'
+// Nhãn, trạng thái, bộ đếm số chữ tiếng Việt và định dạng dùng chung cho giao diện biên tập nội dung (CT-UI).
+import type { AdminPostRow, AiTopicStatus, LeadStatus, PostSource, PostType } from '../api'
 
 export const TYPE_LABELS: Record<PostType, string> = {
   news: 'Tin tức', solution: 'Giải pháp', training: 'Đào tạo', resource: 'Tài nguyên', glossary: 'Thuật ngữ', page: 'Trang',
 }
 
-/** Trạng thái hiển thị: "hẹn giờ" tách khỏi "đã đăng" (server lưu cả hai là published, khác nhau ở publishedAt). */
-export type DisplayStatus = 'draft' | 'scheduled' | 'live' | 'archived'
+/** Trạng thái hiển thị: gồm cả hàng chờ duyệt AI (`pending_review`), và tách "hẹn giờ" khỏi "đã đăng". */
+export type DisplayStatus = 'pending_review' | 'draft' | 'scheduled' | 'live' | 'archived'
 
 export const DISPLAY_STATUS: Record<DisplayStatus, { label: string; icon: string; color: string }> = {
+  pending_review: { label: 'Chờ duyệt AI', icon: '✦', color: '#7c3aed' },
   draft: { label: 'Bản nháp', icon: '✎', color: '#5a6e8c' },
   scheduled: { label: 'Hẹn giờ', icon: '⏱', color: '#c98500' },
   live: { label: 'Đang hiện', icon: '✓', color: '#13955a' },
   archived: { label: 'Lưu trữ', icon: '▢', color: '#2d4373' },
 }
 
+export const SOURCE_META: Record<PostSource, { label: string; short: string; ai: boolean }> = {
+  manual: { label: 'Biên tập viên soạn', short: 'Thủ công', ai: false },
+  ai_daily: { label: 'AI Gemini tự động lên bài', short: 'AI Gemini', ai: true },
+  ai_api: { label: 'API tích hợp ngoài đẩy vào', short: 'AI API', ai: true },
+}
+
+export const AI_TOPIC_STATUS: Record<AiTopicStatus, { label: string; color: string }> = {
+  queued: { label: 'Chờ viết', color: '#5a6e8c' },
+  generating: { label: 'Đang viết…', color: '#0062ff' },
+  completed: { label: 'Đã lên bài chờ duyệt', color: '#13955a' },
+  failed: { label: 'Lỗi', color: '#d8442f' },
+}
+
 export function displayStatus(p: Pick<AdminPostRow, 'status' | 'publishedAt'>, now = Date.now()): DisplayStatus {
   if (p.status === 'published') return p.publishedAt && new Date(p.publishedAt).getTime() > now ? 'scheduled' : 'live'
   return p.status
+}
+
+/** Đếm chính xác số chữ/tiếng (khớp 1-1 với `EditorialStandardValidator.CountWords` trên Server). */
+export function countWords(text: string | null | undefined): number {
+  if (!text) return 0
+  let count = 0
+  for (const token of text.trim().split(/\s+/)) {
+    if (token && /[\p{L}\p{N}]/u.test(token)) count++
+  }
+  return count
 }
 
 export const LEAD_STATUS: Record<LeadStatus, { label: string; icon: string; color: string }> = {

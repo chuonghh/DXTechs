@@ -109,7 +109,7 @@ const firstName = computed(() => auth.user?.fullName?.split(/\s+/).slice(-1)[0] 
         <p>Chào {{ firstName }}. Doanh thu, đơn hàng, đối soát chuyển khoản, sản phẩm & giá, kho license key và khách hàng ở một nơi.</p>
       </div>
       <div class="hero-links">
-        <RouterLink class="btn-outline" to="/quan-tri-noi-dung">Quản trị nội dung →</RouterLink>
+        <RouterLink class="btn-outline" to="/dx-console/content">Quản trị nội dung &amp; AI →</RouterLink>
         <RouterLink class="btn-ghost" to="/">Về trang chủ</RouterLink>
       </div>
     </header>

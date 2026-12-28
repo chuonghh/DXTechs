@@ -10,5 +10,7 @@ declare module 'vue-router' {
     requiresContent?: boolean
     /** Trang chỉ dành cho khách (đã đăng nhập ⇒ chuyển tới /tai-khoan). */
     guestOnly?: boolean
+    /** Trang đăng nhập riêng của cổng quản trị /dx-console. */
+    consoleLogin?: boolean
   }
 }
