@@ -4,6 +4,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import '../admin/admin.css'
+import AssistantPanel from '../admin/AssistantPanel.vue'
 import AuditPanel from '../admin/AuditPanel.vue'
 import CustomersPanel from '../admin/CustomersPanel.vue'
 import InventoryPanel from '../admin/InventoryPanel.vue'
@@ -15,8 +16,8 @@ import ProductsPanel from '../admin/ProductsPanel.vue'
 import { adminApi, type StockLevel } from '../api'
 import { useAuthStore } from '../stores/auth'
 
-type Tab = 'overview' | 'orders' | 'payments' | 'products' | 'inventory' | 'customers' | 'audit'
-const TABS: Tab[] = ['overview', 'orders', 'payments', 'products', 'inventory', 'customers', 'audit']
+type Tab = 'overview' | 'orders' | 'payments' | 'products' | 'inventory' | 'customers' | 'assistant' | 'audit'
+const TABS: Tab[] = ['overview', 'orders', 'payments', 'products', 'inventory', 'customers', 'assistant', 'audit']
 const LOW_STOCK = 10
 
 const route = useRoute()
@@ -90,6 +91,7 @@ const tabs = computed(() => [
   { id: 'products' as Tab, label: 'Sản phẩm & giá', badge: 0 },
   { id: 'inventory' as Tab, label: 'Kho key', badge: lowStock.value },
   { id: 'customers' as Tab, label: 'Khách hàng', badge: 0 },
+  { id: 'assistant' as Tab, label: 'Trợ lý AI', badge: 0 },
   { id: 'audit' as Tab, label: 'Nhật ký', badge: 0 },
 ])
 const BADGE_HINT: Partial<Record<Tab, string>> = {
@@ -136,6 +138,7 @@ const firstName = computed(() => auth.user?.fullName?.split(/\s+/).slice(-1)[0] 
       <ProductsPanel v-else-if="tab === 'products'" @changed="onChanged" />
       <InventoryPanel v-else-if="tab === 'inventory'" :stock="stock" :loading="stockLoading" :low-stock-threshold="LOW_STOCK" @reload="loadStock" />
       <CustomersPanel v-else-if="tab === 'customers'" @audit="openUserAudit" />
+      <AssistantPanel v-else-if="tab === 'assistant'" />
       <AuditPanel v-else :key="`${auditScope.entityType ?? ''}:${auditScope.entityId ?? ''}`" :initial-entity-type="auditScope.entityType" :initial-entity-id="auditScope.entityId" />
     </div>
 
