@@ -66,6 +66,92 @@ export function submitAssistantFeedback(
   })
 }
 
+// ---------------------------------------------------------------------------
+// Admin Assistant API (AI-P — policy admin)
+// ---------------------------------------------------------------------------
+
+export interface AdminAssistantConversationItem {
+  id: string
+  userId: string
+  model: string
+  promptVersion: string
+  status: string
+  turnCount: number
+  costMicroUsd: number
+  dislikeCount: number
+  createdAt: string
+  lastMessageAt: string
+}
+
+export interface AdminAssistantToolCallItem {
+  id: string
+  messageId: string
+  name: string
+  inputJson: string
+  resultSummaryJson: string | null
+  isError: boolean
+  durationMs: number
+  createdAt: string
+}
+
+export interface AdminAssistantConversationDetail {
+  id: string
+  userId: string
+  model: string
+  promptVersion: string
+  status: string
+  turnCount: number
+  costMicroUsd: number
+  createdAt: string
+  lastMessageAt: string
+  messages: AssistantMessageItem[]
+  toolCalls: AdminAssistantToolCallItem[]
+}
+
+export interface AdminAssistantUsageDay {
+  day: string
+  model: string
+  requests: number
+  conversations: number
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  cacheWriteTokens: number
+  costMicroUsd: number
+  refusals: number
+  errors: number
+}
+
+export interface AdminAssistantUsageResponse {
+  dailyBudgetUsd: number
+  dailyBudgetMicroUsd: number
+  days: AdminAssistantUsageDay[]
+}
+
+export function listAdminAssistantConversations(
+  params?: { onlyDisliked?: boolean; limit?: number },
+  signal?: AbortSignal,
+): Promise<AdminAssistantConversationItem[]> {
+  return api.get<AdminAssistantConversationItem[]>('/admin/assistant/conversations', {
+    query: { onlyDisliked: params?.onlyDisliked, limit: params?.limit },
+    signal,
+  })
+}
+
+export function getAdminAssistantConversation(
+  id: string,
+  signal?: AbortSignal,
+): Promise<AdminAssistantConversationDetail> {
+  return api.get<AdminAssistantConversationDetail>(`/admin/assistant/conversations/${encodeURIComponent(id)}`, { signal })
+}
+
+export function getAdminAssistantUsage(
+  days = 30,
+  signal?: AbortSignal,
+): Promise<AdminAssistantUsageResponse> {
+  return api.get<AdminAssistantUsageResponse>('/admin/assistant/usage', { query: { days }, signal })
+}
+
 /**
  * Gửi tin nhắn tới `POST /api/assistant/chat` và đọc luồng SSE bằng ReadableStream + TextDecoder.
  * Tự tách các khối sự kiện theo dòng trống (`\n\n` hoặc `\r\n\r\n`).

@@ -7,6 +7,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import {
   ApiError,
+  getAssistantConversation,
   getAssistantStatus,
   retryAfterText,
   streamAssistantChat,
@@ -15,6 +16,8 @@ import {
   type AssistantStatus,
 } from '../../api'
 import { useAuthStore } from '../../stores/auth'
+
+const CONV_STORAGE_KEY = 'dxtechs:assistant:conversationId'
 
 interface UiMessage {
   localId: string
@@ -25,6 +28,9 @@ interface UiMessage {
   handoffSummary: string | null
   notice: string | null
   feedback: -1 | 1 | null
+  showReasonBox?: boolean
+  reasonDraft?: string
+  reasonSaved?: boolean
 }
 
 const route = useRoute()
@@ -65,6 +71,44 @@ async function refreshStatus() {
   }
 }
 
+function saveConversationId(id: string | null) {
+  try {
+    if (id) sessionStorage.setItem(CONV_STORAGE_KEY, id)
+    else sessionStorage.removeItem(CONV_STORAGE_KEY)
+  } catch {
+    // sessionStorage bị chặn
+  }
+}
+
+async function restoreConversationIfAny() {
+  if (!auth.isAuthenticated || messages.value.length > 0) return
+  let savedId: string | null = null
+  try {
+    savedId = sessionStorage.getItem(CONV_STORAGE_KEY)
+  } catch {
+    savedId = null
+  }
+  if (!savedId) return
+  try {
+    const conv = await getAssistantConversation(savedId)
+    conversationId.value = conv.id
+    conversationClosed.value = conv.status !== 'open'
+    messages.value = conv.messages.map((m) => ({
+      localId: `r-${m.id}`,
+      serverMessageId: m.id,
+      role: m.role,
+      text: m.text,
+      cards: [],
+      handoffSummary: null,
+      notice: null,
+      feedback: m.feedbackRating,
+    }))
+    scrollToBottom()
+  } catch {
+    saveConversationId(null)
+  }
+}
+
 function resetConversation() {
   abortController?.abort()
   abortController = null
@@ -74,11 +118,15 @@ function resetConversation() {
   conversationId.value = null
   conversationClosed.value = false
   messages.value = []
+  saveConversationId(null)
 }
 
 function toggleOpen() {
   isOpen.value = !isOpen.value
-  if (isOpen.value) scrollToBottom()
+  if (isOpen.value) {
+    void restoreConversationIfAny()
+    scrollToBottom()
+  }
 }
 
 async function sendMessage() {
@@ -122,6 +170,7 @@ async function sendMessage() {
       {
         onMeta: (data) => {
           conversationId.value = data.conversationId
+          saveConversationId(data.conversationId)
         },
         onStatus: (data) => {
           liveStatus.value = data.text
@@ -187,14 +236,33 @@ async function rateMessage(msg: UiMessage, rating: 1 | -1) {
   if (!msg.serverMessageId) return
   const prev = msg.feedback
   msg.feedback = rating
+  msg.showReasonBox = rating === -1
+  msg.reasonSaved = false
   try {
-    await submitAssistantFeedback(msg.serverMessageId, rating)
+    await submitAssistantFeedback(msg.serverMessageId, rating, rating === -1 ? msg.reasonDraft : undefined)
   } catch {
     msg.feedback = prev
   }
 }
 
-watch(() => auth.isAuthenticated, () => void refreshStatus())
+async function submitDislikeReason(msg: UiMessage) {
+  if (!msg.serverMessageId || !msg.reasonDraft?.trim()) return
+  try {
+    await submitAssistantFeedback(msg.serverMessageId, -1, msg.reasonDraft.trim())
+    msg.reasonSaved = true
+    msg.showReasonBox = false
+  } catch {
+    // giữ nguyên để thử lại
+  }
+}
+
+watch(
+  () => auth.isAuthenticated,
+  (authed) => {
+    if (!authed) resetConversation()
+    void refreshStatus()
+  },
+)
 onMounted(() => void refreshStatus())
 onBeforeUnmount(() => abortController?.abort())
 </script>
@@ -306,7 +374,23 @@ onBeforeUnmount(() => abortController?.abort())
               >
                 👎
               </button>
+              <span v-if="msg.reasonSaved" class="ai-fb-saved">Đã ghi nhận góp ý</span>
             </div>
+
+            <form
+              v-if="msg.showReasonBox && msg.serverMessageId"
+              class="ai-reason-form"
+              @submit.prevent="submitDislikeReason(msg)"
+            >
+              <input
+                v-model="msg.reasonDraft"
+                type="text"
+                maxlength="500"
+                placeholder="Góp ý ngắn (tuỳ chọn)…"
+                class="ai-reason-input"
+              />
+              <button type="submit" class="ai-fb-btn" :disabled="!msg.reasonDraft?.trim()">Gửi</button>
+            </form>
           </div>
 
           <div v-if="liveStatus" class="ai-status-line">{{ liveStatus }}</div>
@@ -609,6 +693,26 @@ onBeforeUnmount(() => abortController?.abort())
 .ai-fb-btn.active {
   border-color: #0066cc;
   background: #eff6ff;
+}
+
+.ai-fb-saved {
+  font-size: 11.5px;
+  color: #166534;
+  align-self: center;
+}
+
+.ai-reason-form {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}
+
+.ai-reason-input {
+  flex: 1 1 auto;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 12px;
 }
 
 .ai-status-line {
