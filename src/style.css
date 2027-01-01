@@ -881,58 +881,63 @@ img {
   overflow: hidden;
 }
 
-/* Clean Borderless Ghost Link Grid */
+/* Refined 2-Column Interactive Tile Grid */
 .solution-mega-items,
 .resource-mega-items {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px 10px;
+  gap: 8px 12px;
 }
 
 .solution-mega-items a,
 .resource-mega-items a {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 8px;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
   color: #0f172a;
   font-size: 13px;
   font-weight: 500;
-  line-height: 1.4;
+  line-height: 1.45;
   min-width: 0;
   white-space: normal;
-  background: transparent;
-  border: 1px solid transparent;
+  background: #f8fafc;
+  border: 1px solid rgba(15, 34, 74, 0.06);
   text-decoration: none;
-  transition: color 0.15s ease, background 0.15s ease;
+  transition: color 0.16s ease, background 0.16s ease, border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
 }
 
 .mega-item-dot {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
+  margin-top: 7px;
   border-radius: 50%;
-  background: #cbd5e1;
+  background: #94a3b8;
   flex-shrink: 0;
-  transition: background 0.15s ease, transform 0.15s ease;
+  transition: background 0.16s ease, transform 0.16s ease;
 }
 
 .solution-mega-items a:hover,
 .resource-mega-items a:hover {
-  background: #f1f5f9;
+  background: #eff6ff;
+  border-color: rgba(0, 98, 255, 0.24);
   color: #0062ff;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 98, 255, 0.07);
 }
 
 .solution-mega-items a:hover .mega-item-dot,
 .resource-mega-items a:hover .mega-item-dot {
   background: #0062ff;
-  transform: scale(1.25);
+  transform: scale(1.2);
 }
 
 .solution-mega-items a:hover .solution-item-arrow,
 .resource-mega-items a:hover .solution-item-arrow {
   color: #0062ff;
+  opacity: 1;
   transform: translate(2px, -2px);
 }
 
@@ -12116,17 +12121,25 @@ body {
 .mobile-search-btn { display: none; }
 
 @media (max-width: 640px) {
-  .announcement-inner { min-height: 36px; }
+  .announcement { min-height: 36px; }
+  .announcement-inner { width: calc(100% - 32px); min-height: 36px; padding: 0; gap: 8px; flex-wrap: nowrap; }
+  .announcement-contacts { gap: 12px; flex-wrap: nowrap; }
+  .announcement-contacts a { font-size: 11.5px; gap: 5px; white-space: nowrap; }
+  .announcement-contacts .announcement-phone > span { display: inline; }
+  .announcement-contacts .announcement-phone .hotline-prefix { display: none; }
+  .announcement-contacts .announcement-email span { display: none; }
+  .announcement-contacts svg { width: 13px; height: 13px; }
 
-  .header-inner { width: calc(100% - 32px); min-height: 56px; flex-wrap: wrap; justify-content: flex-start; gap: 0 8px; }
-  .brand-logo { width: auto; height: 34px; }
+  .site-header { position: sticky; top: 0; z-index: 40; }
+  .header-inner { width: calc(100% - 32px); min-height: 54px; flex-wrap: wrap; justify-content: flex-start; gap: 0 8px; }
+  .brand-logo { width: auto; height: 32px; }
   .main-nav { display: none; }
 
   .mobile-search-btn {
-    display: grid; place-items: center; width: 40px; height: 40px; margin: 0 40px 0 auto; padding: 0;
+    display: grid; place-items: center; width: 38px; height: 38px; margin: 0 42px 0 auto; padding: 0;
     border: 0; border-radius: 50%; background: transparent; color: #0f224a; cursor: pointer;
   }
-  .mobile-search-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-width: 1.9; }
+  .mobile-search-btn svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-width: 1.9; }
   .mobile-search-btn.is-active, .mobile-search-btn:active { background: #eef3fb; color: var(--brand-blue, #0066cc); }
   .mobile-search-btn:focus-visible { outline: 3px solid #2997ff; outline-offset: 2px; }
 
@@ -12137,11 +12150,17 @@ body {
   .header-search input { font-size: 16px; } /* ≥16px: iOS Safari không tự phóng to khi chạm vào ô nhập */
 
   /* Nút menu nằm CÙNG hàng với logo (tuyệt đối theo thanh đầu trang); ngăn kéo bung xuống dưới như một lớp phủ. */
-  .site-header { position: relative; }
   .mobile-nav-toggle { display: block; padding: 0; }
-  .mobile-nav-toggle > summary { position: absolute; top: 6px; right: 8px; z-index: 2; width: 44px; height: 44px; }
+  .mobile-nav-toggle > summary {
+    position: absolute; top: 5px; right: 10px; z-index: 2; width: 44px; height: 44px;
+    display: flex; align-items: center; justify-content: center; cursor: pointer; list-style: none; color: #0f224a;
+  }
+  .mobile-nav-toggle > summary::-webkit-details-marker { display: none; }
+  .mobile-nav-toggle > summary svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-width: 1.8; }
+  .mobile-nav-toggle:not([open]) > .mobile-nav { display: none; }
   .mobile-nav-toggle[open] > summary { color: var(--brand-blue, #0066cc); }
   .mobile-nav-toggle[open] > .mobile-nav {
+    display: flex;
     position: absolute; top: 100%; right: 0; left: 0; z-index: 30;
     flex-direction: column; flex-wrap: nowrap; gap: 0; padding: 4px 16px 12px;
     max-height: calc(100dvh - 100px); overflow-y: auto; overscroll-behavior: contain;
@@ -12213,6 +12232,20 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.legit-banner .button-light {
+  min-height: 40px;
+  padding: 0 18px;
+  font-size: 13.5px;
+}
+
+@media (max-width: 640px) {
+  .legit-banner .button-light {
+    min-height: 36px;
+    padding: 0 15px;
+    font-size: 12.5px;
+  }
 }
 
 .article-reader-layout {

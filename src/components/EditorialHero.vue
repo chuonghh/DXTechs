@@ -721,13 +721,13 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 52px;
-  padding: 0 26px;
+  height: 44px;
+  padding: 0 20px;
   background: #070e24;
   color: #ffffff;
   border-radius: 999px 0 0 999px;
   font-family: var(--font-heading, "Be Vietnam Pro", sans-serif);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
   text-decoration: none;
   box-shadow: 0 4px 16px rgba(7, 14, 36, 0.18);
@@ -738,8 +738,8 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 52px;
-  height: 52px;
+  width: 44px;
+  height: 44px;
   border-radius: 0 999px 999px 0;
   background: #070e24;
   color: #ffffff;
@@ -768,15 +768,15 @@ onMounted(() => {
 .act-secondary {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  height: 52px;
-  padding: 0 18px 0 22px;
+  gap: 8px;
+  height: 44px;
+  padding: 0 10px 0 18px;
   background: #ffffff;
   border: 1.5px solid #070e24;
   border-radius: 999px;
   color: #070e24;
   font-family: var(--font-heading, "Be Vietnam Pro", sans-serif);
-  font-size: 14.5px;
+  font-size: 13.5px;
   font-weight: 600;
   text-decoration: none;
   box-shadow: 0 2px 8px rgba(7, 14, 36, 0.04);
@@ -792,8 +792,8 @@ onMounted(() => {
 }
 
 .arrow-disc {
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   background: #f1f5f9;
   color: #070e24;
@@ -1210,14 +1210,14 @@ onMounted(() => {
     font-size: 10px;
   }
 
-  /* Hai dòng thay vì bốn: các .ln xếp cạnh nhau và tự xuống dòng khi không đủ chỗ (màn hẹp vẫn an toàn). */
+  /* Hai dòng thay vì bốn: cách dòng gọn lại nhưng vẫn chừa đủ khoảng cho dấu mũ/nặng tiếng Việt không bị đè. */
   .editorial-title {
     flex-direction: row;
     flex-wrap: wrap;
     font-size: clamp(21px, 6.4vw, 27px);
-    line-height: 1.2;
-    letter-spacing: -0.01em;
-    gap: 2px 0.32em;
+    line-height: 1.14;
+    letter-spacing: -0.015em;
+    gap: 0 0.28em;
     margin-bottom: 10px;
   }
 
@@ -1235,32 +1235,37 @@ onMounted(() => {
 
   .editorial-title .ln {
     flex: 0 0 auto;
-    padding: 1px 0;
+    padding: 0;
   }
 
   .pill-cta,
   .circle-cta-icon,
   .act-secondary {
-    height: 38px;
-    font-size: 12.5px;
+    height: 34px;
+    font-size: 12px;
   }
 
   .pill-cta {
-    padding: 0 12px 0 16px;
+    padding: 0 11px 0 14px;
   }
 
   .circle-cta-icon {
-    width: 36px;
+    width: 32px;
+  }
+
+  .circle-cta-icon svg {
+    width: 14px;
+    height: 14px;
   }
 
   .act-secondary {
-    padding: 0 5px 0 13px;
-    gap: 6px;
+    padding: 0 4px 0 11px;
+    gap: 5px;
   }
 
   .arrow-disc {
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
   }
 
   .act-secondary,

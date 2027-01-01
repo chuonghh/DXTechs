@@ -351,13 +351,13 @@ const newsMenuGroups = computed<NewsMenuGroup[]>(() => {
   <div class="announcement">
     <div class="announcement-inner">
       <div class="announcement-contacts">
-        <a href="tel:0971798186">
+        <a href="tel:0971798186" class="announcement-phone">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
           </svg>
-          <span>Hotline kỹ thuật: <b>0971 798 186</b></span>
+          <span><span class="hotline-prefix">Hotline kỹ thuật: </span><b>0971 798 186</b></span>
         </a>
-        <a href="mailto:info@dxtech.com">
+        <a href="mailto:info@dxtech.com" class="announcement-email" aria-label="Email info@dxtech.com">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <rect width="20" height="16" x="2" y="4" rx="2"/>
             <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
@@ -1101,7 +1101,7 @@ const newsMenuGroups = computed<NewsMenuGroup[]>(() => {
 .solution-item-text {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: 9px;
   flex: 1 1 auto;
   min-width: 0;
   white-space: normal;
@@ -1118,14 +1118,16 @@ const newsMenuGroups = computed<NewsMenuGroup[]>(() => {
   white-space: normal;
   word-break: normal;
   overflow-wrap: break-word;
+  transition: color 0.16s ease;
 }
 
 .solution-item-arrow {
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 1.45;
   color: #94a3b8;
-  margin-top: 2px;
-  transition: transform 0.18s ease, color 0.18s ease;
+  opacity: 0.7;
+  transition: transform 0.18s ease, color 0.18s ease, opacity 0.18s ease;
 }
 
 .solution-item-link:hover .item-text-label {

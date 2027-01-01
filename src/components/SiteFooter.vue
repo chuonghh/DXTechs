@@ -303,69 +303,9 @@ function scrollToTop() {
       </div>
     </div>
 
-    <!-- Middle Strip: Payment Methods & Social Connectivity -->
+    <!-- Middle Strip: Social Connectivity -->
     <div class="footer-middle-strip">
       <div class="footer-middle-container">
-        <!-- Payment Methods Group -->
-        <div class="payment-methods-group">
-          <div class="payment-label-wrap">
-            <svg class="payment-card-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="2" y="5" width="20" height="14" rx="2"/>
-              <line x1="2" y1="10" x2="22" y2="10"/>
-            </svg>
-            <span class="middle-strip-label">Phương thức thanh toán</span>
-          </div>
-
-          <div class="middle-divider" aria-hidden="true"></div>
-
-          <div class="payment-logos-row">
-            <!-- VietQR -->
-            <div class="payment-logo-item" title="VietQR">
-              <svg width="78" height="24" viewBox="0 0 78 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M4 4.5L10.5 20L17 4.5H13L10.5 14L8 4.5H4Z" fill="#ED1C24"/>
-                <path d="M7.5 4.5L10.5 11.5L13.5 4.5H17L10.5 20L4 4.5H7.5Z" fill="#ED1C24"/>
-                <text x="18" y="17" font-family="'Inter', sans-serif" font-size="14" font-weight="900" fill="#004B8D" letter-spacing="-0.02em">IETQR</text>
-              </svg>
-            </div>
-
-            <!-- MoMo -->
-            <div class="payment-logo-item" title="Ví MoMo">
-              <svg width="26" height="26" viewBox="0 0 26 26" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <rect width="26" height="26" rx="6" fill="#A50064"/>
-                <text x="13" y="11" text-anchor="middle" font-family="'Inter', sans-serif" font-size="8" font-weight="800" fill="#FFFFFF">mo</text>
-                <text x="13" y="20" text-anchor="middle" font-family="'Inter', sans-serif" font-size="8" font-weight="800" fill="#FFFFFF">mo</text>
-              </svg>
-            </div>
-
-            <!-- VISA -->
-            <div class="payment-logo-item" title="VISA">
-              <svg width="48" height="20" viewBox="0 0 48 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <text x="2" y="16.5" font-family="'Inter', sans-serif" font-size="17" font-style="italic" font-weight="900" fill="#1A1F71" letter-spacing="-0.04em">VISA</text>
-                <path d="M2.5 4L7 4L5.2 8H2.5L2.5 4Z" fill="#F7B600" />
-              </svg>
-            </div>
-
-            <!-- Mastercard -->
-            <div class="payment-logo-item" title="Mastercard">
-              <svg width="34" height="22" viewBox="0 0 34 22" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <circle cx="11" cy="11" r="10" fill="#EB001B"/>
-                <circle cx="23" cy="11" r="10" fill="#F79E1B"/>
-                <path d="M17 4.2A10 10 0 0 1 17 17.8A10 10 0 0 1 17 4.2Z" fill="#FF5F00"/>
-              </svg>
-            </div>
-
-            <!-- Chuyển khoản -->
-            <div class="bank-transfer-item" title="Chuyển khoản ngân hàng">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#004B8D" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M3 21h18M3 10h18M5 10v11M19 10v11M9 10v11M14 10v11M12 2L2 7h20L12 2z"/>
-              </svg>
-              <span>Chuyển khoản</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="middle-divider middle-divider-right" aria-hidden="true"></div>
-
         <!-- Social Connectivity -->
         <div class="connect-group">
           <span class="middle-strip-label">Kết nối cùng DXTechs</span>
@@ -527,9 +467,6 @@ function scrollToTop() {
   }
   .footer-middle-strip {
     padding: 20px;
-  }
-  .payment-logos-row {
-    gap: 14px 18px;
   }
   .footer-bottom-dark {
     padding: 20px 20px calc(22px + env(safe-area-inset-bottom, 0px));
@@ -923,7 +860,7 @@ function scrollToTop() {
   color: #64748B;
 }
 
-/* Middle Strip: Payment Methods & Social Connectivity */
+/* Middle Strip: Social Connectivity */
 .footer-middle-strip {
   position: relative;
   z-index: 2;
@@ -941,7 +878,6 @@ function scrollToTop() {
   gap: 20px 32px;
 }
 
-.payment-methods-group,
 .connect-group {
   display: flex;
   align-items: center;
@@ -949,66 +885,11 @@ function scrollToTop() {
   flex-wrap: wrap;
 }
 
-.payment-label-wrap {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.payment-card-icon {
-  color: #070E24;
-  flex-shrink: 0;
-}
-
 .middle-strip-label {
   font-family: 'Be Vietnam Pro', sans-serif;
   font-size: 14px;
   font-weight: 700;
   color: #070E24;
-}
-
-.payment-logos-row {
-  display: flex;
-  align-items: center;
-  gap: 22px;
-  flex-wrap: wrap;
-}
-
-.payment-logo-item {
-  display: flex;
-  align-items: center;
-  transition: transform 0.2s ease, opacity 0.2s ease;
-}
-
-.payment-logo-item:hover {
-  transform: translateY(-2px);
-}
-
-.bank-transfer-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #334155;
-  font-size: 13.5px;
-  font-weight: 600;
-  transition: color 0.2s ease, transform 0.2s ease;
-}
-
-.bank-transfer-item:hover {
-  color: #004B8D;
-  transform: translateY(-1px);
-}
-
-.middle-divider {
-  width: 1px;
-  height: 24px;
-  background-color: rgba(15, 34, 74, 0.15);
-}
-
-@media (max-width: 900px) {
-  .middle-divider-right {
-    display: none;
-  }
 }
 
 .connect-social-row {

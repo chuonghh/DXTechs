@@ -45,5 +45,10 @@ p {
   .page-intro-editorial {
     padding: 16px 0 12px;
   }
+
+  h1 {
+    font-size: clamp(24px, 6.4vw, 30px);
+    line-height: 1.16;
+  }
 }
 </style>

@@ -10,15 +10,6 @@ const showBackToTop = ref(false)
 const chatOpen = ref(false)
 const unreadCount = ref(1)
 
-const promptSuggestions = [
-  'Báo giá Office Pro 2025',
-  'Gói Cloud VPS giá tốt',
-  'Hướng dẫn kích hoạt Key',
-  'Xuất hóa đơn VAT 100%',
-  'Mã giảm giá hôm nay',
-  'Hotline hỗ trợ 24/7',
-]
-
 function updateScrollState() {
   showBackToTop.value = window.scrollY > 320
 }
@@ -37,7 +28,7 @@ function toggleChat() {
 function handleActionClick(action: { label?: string; copy?: string; to?: string }) {
   if (action.copy) {
     navigator.clipboard?.writeText(action.copy)
-    shop.notify(`Đã sao chép mã ưu đãi “${action.copy}” vào bộ nhớ tạm!`)
+    shop.notify(`Đã sao chép số Zalo “${action.copy}” vào bộ nhớ tạm!`)
   }
   if (action.to) {
     router.push(action.to)
@@ -61,13 +52,12 @@ onUnmounted(() => window.removeEventListener('scroll', updateScrollState))
       </div>
     </Transition>
 
-    <!-- Interactive AI Assistant Modal / Panel (Lucian UX/UI Prompt #078 Swipe-to-reply) -->
+    <!-- Quick Contact Chatbox (Zalo & Facebook) -->
     <Transition name="chat-panel">
       <div v-if="chatOpen" class="lucian-chat-floating-wrap">
         <LucianSwipeChat
-          bot-name="Trợ lý ảo DXTechs AI"
-          bot-subtitle="Tư vấn bản quyền &amp; Cloud 24/7"
-          :prompts="promptSuggestions"
+          bot-name="Hỗ trợ DXTechs"
+          bot-subtitle="Liên hệ trực tiếp qua Zalo &amp; Facebook"
           @close="chatOpen = false"
           @action="handleActionClick"
         />
@@ -80,25 +70,20 @@ onUnmounted(() => window.removeEventListener('scroll', updateScrollState))
         class="floating-action floating-chat"
         type="button"
         :aria-expanded="chatOpen"
-        aria-label="Mở chatbot trợ lý DXTechs"
-        title="Trợ lý DXTechs AI"
+        aria-label="Mở hộp thoại hỗ trợ DXTechs"
+        title="Liên hệ Zalo / Facebook DXTechs"
         @click="toggleChat"
       >
         <span v-if="unreadCount > 0 && !chatOpen" class="floating-chat-badge">{{ unreadCount }}</span>
-        <!-- Standardized Lucide Bot & AI Sparkle with High Contrast -->
-        <svg class="ai-bot-icon text-white" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 8V4H8"/>
-          <rect width="16" height="12" x="4" y="8" rx="2"/>
-          <path d="M2 14h2"/>
-          <path d="M20 14h2"/>
-          <path d="M15 13v2"/>
-          <path d="M9 13v2"/>
+        <!-- Phosphor Light style ultra-light AI Chat icon (stroke-width 1.5) -->
+        <svg v-if="!chatOpen" class="ai-bot-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"/>
+          <path d="M12 7.8l.95 2.25 2.25.95-2.25.95L12 14.2l-.95-2.25L8.8 11l2.25-.95L12 7.8Z"/>
         </svg>
-        <span class="ai-sparkle-pip text-cyan-300" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
-          </svg>
-        </span>
+        <svg v-else class="ai-bot-icon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 6 6 18"/>
+          <path d="m6 6 12 12"/>
+        </svg>
       </button>
       <button
         v-if="showBackToTop"
@@ -141,22 +126,6 @@ onUnmounted(() => window.removeEventListener('scroll', updateScrollState))
 
 .floating-chat:hover .ai-bot-icon {
   transform: scale(1.08);
-}
-
-.ai-sparkle-pip {
-  position: absolute;
-  top: 7px;
-  right: 7px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: #00e5ff !important;
-  stroke: #00e5ff !important;
-  pointer-events: none;
-}
-
-.ai-sparkle-pip svg {
-  stroke: #00e5ff !important;
 }
 
 .floating-chat-badge {
